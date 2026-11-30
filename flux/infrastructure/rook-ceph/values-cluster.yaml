@@ -51,15 +51,16 @@ cephClusterSpec:
     cephx:
       csi:
         # Rotate the four CSI CephX keys from the legacy `aes` cipher to
-        # `aes256k`. The generation-1 keys were kept during the migration;
-        # generation 2 is now in every CSI secret and has been in use for a
-        # full upgrade cycle, so prune the old `aes` keys. Ceph reports them
-        # as insecure until they are gone. `allowedCiphers` is narrowed to
-        # aes256k once the prune is confirmed.
+        # `aes256k`. Generation 2 is in every CSI secret, but the
+        # generation-1 `aes` entities are still present and Ceph keeps
+        # reporting them as insecure. A new generation prunes them: with
+        # `keepPriorKeyCountMax: 1` Rook keeps the generation-2 key as the
+        # migration fallback and deletes generation 1. `allowedCiphers` is
+        # narrowed to aes256k once the old entities are gone.
         keyType: aes256k
         keyRotationPolicy: KeyGeneration
-        keyGeneration: 1
-        keepPriorKeyCountMax: 0
+        keyGeneration: 3
+        keepPriorKeyCountMax: 1
 
   mon:
     count: 3
