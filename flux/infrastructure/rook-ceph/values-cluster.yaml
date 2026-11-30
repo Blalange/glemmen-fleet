@@ -51,12 +51,15 @@ cephClusterSpec:
     cephx:
       csi:
         # Rotate the four CSI CephX keys from the legacy `aes` cipher to
-        # `aes256k`. Keep one prior key active until every CSI client has
-        # reconnected; `allowedCiphers` is narrowed to aes256k afterwards.
+        # `aes256k`. The generation-1 keys were kept during the migration;
+        # generation 2 is now in every CSI secret and has been in use for a
+        # full upgrade cycle, so prune the old `aes` keys. Ceph reports them
+        # as insecure until they are gone. `allowedCiphers` is narrowed to
+        # aes256k once the prune is confirmed.
         keyType: aes256k
         keyRotationPolicy: KeyGeneration
         keyGeneration: 1
-        keepPriorKeyCountMax: 1
+        keepPriorKeyCountMax: 0
 
   mon:
     count: 3
