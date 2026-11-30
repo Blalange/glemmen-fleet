@@ -49,22 +49,25 @@ cephClusterSpec:
 
   security:
     cephx:
-      # Every CephX entity now uses aes256k, so stop accepting the legacy
-      # `aes` cipher (clears the remaining AUTH_INSECURE_KEYS_* warnings).
+      # TEMPORARY: existing RBD/CephFS kernel mounts were created with the
+      # generation-1 `aes` keys. Pruning those keys while the mounts were
+      # live left the clients unable to renew their CephX tickets, which
+      # stalled I/O across the cluster. Keep aes accepted and the old keys
+      # present until every CSI consumer has been remounted onto generation
+      # 3. Then re-narrow this to aes256k and prune again.
       allowedCiphers:
+        - aes
         - aes256k
       csi:
         # Rotate the four CSI CephX keys from the legacy `aes` cipher to
-        # `aes256k`. Generation 2 is in every CSI secret, but the
-        # generation-1 `aes` entities are still present and Ceph keeps
-        # reporting them as insecure. A new generation prunes them: with
-        # `keepPriorKeyCountMax: 1` Rook keeps the generation-2 key as the
-        # migration fallback and deletes generation 1. `allowedCiphers` is
-        # narrowed to aes256k once the old entities are gone.
+        # `aes256k`. Generation 3 is in every CSI secret, but long-lived
+        # RBD/CephFS mappings created with generation 1 still need that key
+        # for ticket renewal, so keep two prior generations until the
+        # consumers are rolled. Then set this back to 1 and prune.
         keyType: aes256k
         keyRotationPolicy: KeyGeneration
         keyGeneration: 3
-        keepPriorKeyCountMax: 1
+        keepPriorKeyCountMax: 2
 
   mon:
     count: 3
