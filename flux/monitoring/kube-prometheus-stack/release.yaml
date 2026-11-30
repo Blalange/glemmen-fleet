@@ -82,3 +82,39 @@ spec:
                 name: dashboard-folder
                 annotations:
                   grafana_folder: Node Exporter
+          # The chart's KubeClientCertificateExpiration rules take the 1st
+          # percentile of every apiserver client-certificate lifetime. Certs
+          # that rotate faster than the 30-minute alert window (KubeVirt/CDI
+          # internals) always sit in the lowest bucket, so on a low-traffic
+          # apiserver that percentile reports "expires in minutes" even
+          # though every real client certificate has months left. Remove the
+          # <=30min observations before taking the percentile so only
+          # certificates that can outlive the alert window are considered.
+          - target:
+              kind: PrometheusRule
+              name: kube-prometheus-stack-kubernetes-system-apiserver
+            patch: |
+              - op: replace
+                path: /spec/groups/0/rules/0/expr
+                value: |
+                  histogram_quantile(0.01, clamp_min(
+                    sum without (namespace, service, endpoint) (
+                      rate(apiserver_client_certificate_expiration_seconds_bucket{job="apiserver"}[5m])
+                    )
+                    - on (instance, job) group_left() sum without (namespace, service, endpoint, le) (
+                      rate(apiserver_client_certificate_expiration_seconds_bucket{job="apiserver", le="1800.0"}[5m])
+                    ), 0
+                  )) < 604800
+                  and on (job, cluster, instance) apiserver_client_certificate_expiration_seconds_count{job="apiserver"} > 0
+              - op: replace
+                path: /spec/groups/0/rules/1/expr
+                value: |
+                  histogram_quantile(0.01, clamp_min(
+                    sum without (namespace, service, endpoint) (
+                      rate(apiserver_client_certificate_expiration_seconds_bucket{job="apiserver"}[5m])
+                    )
+                    - on (instance, job) group_left() sum without (namespace, service, endpoint, le) (
+                      rate(apiserver_client_certificate_expiration_seconds_bucket{job="apiserver", le="1800.0"}[5m])
+                    ), 0
+                  )) < 86400
+                  and on (job, cluster, instance) apiserver_client_certificate_expiration_seconds_count{job="apiserver"} > 0

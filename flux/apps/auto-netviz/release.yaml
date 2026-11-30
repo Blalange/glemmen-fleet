@@ -32,3 +32,37 @@ spec:
     - kind: ConfigMap
       name: auto-netviz-values
       valuesKey: values.yaml
+  # The web container is a SvelteKit SSR app: "/" fetches the inventory from
+  # the backend and takes ~7-10s on a cold load. The chart hardcodes 1s HTTP
+  # probes, so the readiness probe never succeeds and the liveness probe
+  # restarts the container before it can answer. Keep liveness on the TCP
+  # socket (the process is listening immediately) and give readiness enough
+  # time for the first render.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: Deployment
+              name: auto-netviz-web
+            patch: |
+              - op: replace
+                path: /spec/template/spec/containers/0/livenessProbe
+                value:
+                  tcpSocket:
+                    port: http
+                  initialDelaySeconds: 10
+                  periodSeconds: 20
+                  timeoutSeconds: 3
+                  failureThreshold: 3
+              - op: replace
+                path: /spec/template/spec/containers/0/readinessProbe
+                value:
+                  httpGet:
+                    path: /
+                    port: http
+                    scheme: HTTP
+                  initialDelaySeconds: 15
+                  periodSeconds: 30
+                  timeoutSeconds: 15
+                  failureThreshold: 3
+                  successThreshold: 1
