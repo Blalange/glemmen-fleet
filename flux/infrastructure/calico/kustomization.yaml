@@ -7,3 +7,4 @@ kind: Kustomization
 resources:
   - tigera-operator.yaml
   - installation.yaml
+  - monitoring-scrape-policy.yaml

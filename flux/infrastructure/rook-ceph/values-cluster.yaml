@@ -32,7 +32,9 @@ clusterName: rook-ceph
 
 cephImage:
   repository: quay.io/ceph/ceph
-  tag: v20.2.4
+  # 20.2.5 fixes the RGW SigV4 regression that rejected small single-PUT
+  # uploads (Thanos meta.json/deletion-mark.json) with "403 Access Denied".
+  tag: v20.2.5
 
 monitoring:
   enabled: true
@@ -48,7 +50,13 @@ cephClusterSpec:
   security:
     cephx:
       csi:
-        keyType: aes
+        # Rotate the four CSI CephX keys from the legacy `aes` cipher to
+        # `aes256k`. Keep one prior key active until every CSI client has
+        # reconnected; `allowedCiphers` is narrowed to aes256k afterwards.
+        keyType: aes256k
+        keyRotationPolicy: KeyGeneration
+        keyGeneration: 1
+        keepPriorKeyCountMax: 1
 
   mon:
     count: 3

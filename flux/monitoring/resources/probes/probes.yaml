@@ -14,7 +14,7 @@ spec:
   scrapeTimeout: 10s
   module: https_insecure
   prober:
-    url: http://blackbox-exporter.monitoring.svc.cluster.local:9115
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
   targets:
     staticConfig:
       static:
@@ -33,7 +33,7 @@ spec:
   scrapeTimeout: 10s
   module: http_ingress
   prober:
-    url: http://blackbox-exporter.monitoring.svc.cluster.local:9115
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
   targets:
     staticConfig:
       static:
@@ -52,7 +52,7 @@ spec:
   scrapeTimeout: 10s
   module: tcp_connect
   prober:
-    url: http://blackbox-exporter.monitoring.svc.cluster.local:9115
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
   targets:
     staticConfig:
       static:
@@ -71,7 +71,7 @@ spec:
   scrapeTimeout: 10s
   module: dns
   prober:
-    url: http://blackbox-exporter.monitoring.svc.cluster.local:9115
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
   targets:
     staticConfig:
       static:
@@ -90,7 +90,7 @@ spec:
   scrapeTimeout: 10s
   module: icmp
   prober:
-    url: http://blackbox-exporter.monitoring.svc.cluster.local:9115
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
   targets:
     staticConfig:
       static:

@@ -23,7 +23,10 @@ spec:
             description: 'At least {{ $value | printf "%.1f" }}% ICMP loss was observed in the last 10 minutes.'
             runbook_url: 'https://github.com/Blalange/glemmen-fleet/blob/main/README.md#networking'
         - alert: MeshHighRTT
-          expr: max_over_time(mesh_ping_rtt_ms[10m]) > 50
+          # The probe records one RTT per direction per cycle. A single bursty
+          # packet (max_over_time) should not page; the annotation promises the
+          # average, so alert on the average over the same window.
+          expr: avg_over_time(mesh_ping_rtt_ms[10m]) > 50
           for: 10m
           labels:
             severity: warning
@@ -172,7 +175,12 @@ spec:
             description: 'The link changed carrier state more than twice in 10 minutes.'
             runbook_url: 'https://github.com/Blalange/glemmen-fleet/blob/main/README.md#networking'
         - alert: NodeMTUMismatch
-          expr: node_network_mtu_bytes{device=~"eno8303|eno8403|enp4s0f0|eno1|enp6s0"} != 9000
+          # glemmen80's eno1 is its 1G management NIC (MTU 1500); the 10G
+          # storage NIC on that host is enp4s0f0. Everywhere else eno1 is a
+          # storage/bond member and is expected to be 9000.
+          expr: |
+            node_network_mtu_bytes{device=~"eno8303|eno8403|enp4s0f0|eno1|enp6s0"} != 9000
+            unless on(instance, device) (node_network_mtu_bytes{instance="192.168.6.80:9100", device="eno1"})
           for: 15m
           labels:
             severity: warning

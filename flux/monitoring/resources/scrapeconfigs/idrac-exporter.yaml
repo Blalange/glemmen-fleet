@@ -28,7 +28,7 @@ spec:
     - targets: ["192.168.4.110"]
       labels:
         node: server110
-    - targets: ["192.168.4.120"]
+    - targets: ["192.168.4.105"]
       labels:
         node: server120
     - targets: ["192.168.4.130"]

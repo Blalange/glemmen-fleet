@@ -489,6 +489,14 @@ prometheus-node-exporter:
         - sourceLabels: [__meta_kubernetes_pod_node_name]
           targetLabel: node
           action: replace
+      # Virtual interfaces (NetBird's wt0, Calico veths) are not physical NICs
+      # and routinely report "errors"/"drops" for tunnel and policy reasons.
+      # Dropping those counters here also removes them from the Ceph
+      # node-network rules, which only exclude lo.
+      metricRelabelings:
+        - action: drop
+          sourceLabels: [__name__, device]
+          regex: 'node_network_(receive|transmit)_(errs|drop)_total;(wt0|cali.*|veth.*)'
 
 # Kube-state-metrics - collects Kubernetes object state
 kubeStateMetrics:

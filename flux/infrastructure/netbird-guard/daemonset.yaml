@@ -95,8 +95,11 @@ spec:
             privileged: true
           resources:
             requests:
-              cpu: 5m
+              cpu: 50m
               memory: 16Mi
             limits:
-              cpu: 50m
+              # The guard walks the nftables ruleset every 5 seconds. 50m
+              # kept it at 80-90% CFS throttling on every node; the work is
+              # bursty, so give it enough headroom to finish each pass.
+              cpu: 500m
               memory: 64Mi

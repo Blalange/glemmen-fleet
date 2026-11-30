@@ -1,0 +1,31 @@
+# The Tigera operator installs a default-deny NetworkPolicy in the
+# `calico-system` tier for every Calico pod, including
+# calico-kube-controllers. Its generated `kube-controller-access` policy only
+# allows the bundled `tigera-prometheus` namespace to scrape :9094, so
+# kube-prometheus-stack's Prometheus is denied even though the listener is
+# healthy (scrapes from the node's host namespace succeed).
+#
+# Allow the monitoring namespace to scrape the kube-controllers endpoint.
+# This has to live in the `calico-system` tier and be ordered before the
+# operator's unordered default-deny; a policy in the default tier would never
+# be reached.
+apiVersion: projectcalico.org/v3
+kind: NetworkPolicy
+metadata:
+  name: monitoring-scrape-calico-kube-controllers
+  namespace: calico-system
+spec:
+  tier: calico-system
+  order: -1
+  selector: k8s-app == 'calico-kube-controllers'
+  types:
+    - Ingress
+  ingress:
+    - action: Allow
+      protocol: TCP
+      destination:
+        ports:
+          - 9094
+      source:
+        namespaceSelector: kubernetes.io/metadata.name == 'monitoring'
+        selector: all()

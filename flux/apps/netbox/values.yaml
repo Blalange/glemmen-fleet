@@ -193,7 +193,7 @@ persistence:
   enabled: true
   existingClaim: netbox-media-ceph
   accessMode: ReadWriteMany
-  size: 2Gi
+  size: 20Gi
 
 # The NetBox image runs as uid/gid 1000. OnRootMismatch avoids a recursive
 # chown of the NFS-backed media volume on every pod start.

@@ -37,3 +37,18 @@ prometheusRules:
   enabled: true
   extraLabels:
     release: kube-prometheus-stack
+  rules:
+    # NVMe drives in this cluster idle in the low 60s and have warning
+    # thresholds of 69-85C. The chart's 60C threshold is a SATA-era default
+    # and fires continuously on healthy NVMe. Alert before the drive's own
+    # warning threshold instead.
+    smartCTLDDeviceTemperature:
+      enabled: true
+      alert: SmartCTLDDeviceTemperature
+      expr: smartctl_device_temperature{temperature_type="current"} > 75
+      for: 5m
+      annotations:
+        summary: Device has temperature higher than 75°C
+        description: Device {{ $labels.device }} on instance {{ $labels.instance }} has temperature higher than 75°C
+      labels:
+        severity: warning
