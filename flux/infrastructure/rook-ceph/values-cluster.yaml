@@ -49,6 +49,10 @@ cephClusterSpec:
 
   security:
     cephx:
+      # Every CephX entity now uses aes256k, so stop accepting the legacy
+      # `aes` cipher (clears the remaining AUTH_INSECURE_KEYS_* warnings).
+      allowedCiphers:
+        - aes256k
       csi:
         # Rotate the four CSI CephX keys from the legacy `aes` cipher to
         # `aes256k`. Generation 2 is in every CSI secret, but the
