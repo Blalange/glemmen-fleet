@@ -182,8 +182,11 @@ devices:
     role: server
     device_type: dell-poweredge-r250
     service_tag: JL51JZ3
-    redfish_ip: 192.168.4.120 # JL51JZ3
-    oob_ip: 192.168.4.120
+    # The iDRAC moved from .120 to .105; confirmed by the Redfish service
+    # tag on 192.168.4.105. The BMC there does not accept the shared
+    # read-only account yet, so the idrac-exporter scrape returns 401.
+    redfish_ip: 192.168.4.105 # JL51JZ3
+    oob_ip: 192.168.4.105
     unifi_mac: 6c:3c:8c:75:37:64
     unifi_ip: 192.168.6.120
     uplinks:
@@ -201,7 +204,7 @@ devices:
         mac_address: 6c:3c:8c:75:37:5e
         untagged_vlan: 4
         ip_addresses:
-          - address: 192.168.4.120/24
+          - address: 192.168.4.105/24
             dns_name: idrac-jl51jz3
 
   - name: server110

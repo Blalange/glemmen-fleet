@@ -7,6 +7,13 @@
 #
 # Keep this list in sync with the `redfish_ip` entries in
 # inventory/manual/devices/servers.yaml and inventory/manual/devices/talos.yaml.
+#
+# Known-broken BMCs (2026-11-30): .100 (dellserver01), .110 (server110,
+# inventory status offline), .220 (server220), .230 (ubuntu-server) and .240
+# (240emy) do not answer on VLAN 4. .105 (server120) answers Redfish but
+# rejects the shared read-only account with 401. The exporter therefore logs
+# scrape errors for these targets and TargetDown is expected to fire until
+# the BMCs are repaired (or, for server120, the account is recreated).
 apiVersion: monitoring.coreos.com/v1alpha1
 kind: ScrapeConfig
 metadata:
