@@ -118,7 +118,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "count(ceph_fs_metadata{cluster=~\"$cluster|\", name=~\"$name\"})",
+          "expr": "count(max by (fs_id) (ceph_fs_metadata{cluster=~\"$cluster|\", name=~\"$name\"}))",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -197,7 +197,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(ceph_pool_bytes_used{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"})",
+          "expr": "sum(max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -276,7 +276,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(rate(ceph_pool_rd_bytes{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"}[$__rate_interval]))",
+          "expr": "sum(max by (pool_id) (rate(ceph_pool_rd_bytes{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -354,7 +354,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(ceph_pool_bytes_used{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"})",
+          "expr": "sum(max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -433,7 +433,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(rate(ceph_pool_wr_bytes{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"}[$__rate_interval]))",
+          "expr": "sum(max by (pool_id) (rate(ceph_pool_wr_bytes{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -511,7 +511,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(rate(ceph_mds_server_handle_client_request{cluster=~\"$cluster|\", }[$__rate_interval]) * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
+          "expr": "sum(max by (ceph_daemon) (rate(ceph_mds_server_handle_client_request{cluster=~\"$cluster|\"}[$__rate_interval])) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})))",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -590,7 +590,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(ceph_mds_sessions_session_count{cluster=~\"$cluster|\", } * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
+          "expr": "sum(max by (ceph_daemon) (ceph_mds_sessions_session_count{cluster=~\"$cluster|\"}) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})))",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -669,7 +669,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(ceph_mds_inodes{cluster=~\"$cluster|\", } * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
+          "expr": "sum(max by (ceph_daemon) (ceph_mds_inodes{cluster=~\"$cluster|\"}) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})))",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -748,7 +748,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(rate(ceph_pool_wr_bytes{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"}[$__rate_interval]))",
+          "expr": "sum(max by (pool_id) (rate(ceph_pool_wr_bytes{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -826,7 +826,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(rate(ceph_pool_rd{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"}[$__rate_interval]))",
+          "expr": "sum(max by (pool_id) (rate(ceph_pool_rd{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -913,7 +913,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "(1 - (sum(ceph_pool_max_avail{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"}) / (sum(ceph_pool_bytes_used{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"}) + sum(ceph_pool_max_avail{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"})))) * 100",
+          "expr": "(1 - (sum(max by (pool_id) (ceph_pool_max_avail{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"})) / (sum(max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"})) + sum(max by (pool_id) (ceph_pool_max_avail{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))))) * 100",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -992,7 +992,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(rate(ceph_pool_rd{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"}[$__rate_interval]))",
+          "expr": "sum(max by (pool_id) (rate(ceph_pool_rd{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -1079,7 +1079,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "(1 - (sum(ceph_pool_max_avail{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"}) / (sum(ceph_pool_bytes_used{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"}) + sum(ceph_pool_max_avail{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"})))) * 100",
+          "expr": "(1 - (sum(max by (pool_id) (ceph_pool_max_avail{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"})) / (sum(max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"})) + sum(max by (pool_id) (ceph_pool_max_avail{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))))) * 100",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -1158,7 +1158,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(rate(ceph_pool_wr{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"}[$__rate_interval]))",
+          "expr": "sum(max by (pool_id) (rate(ceph_pool_wr{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
           "format": "time_series",
           "instant": true,
           "interval": "$__rate_interval",
@@ -1237,7 +1237,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(rate(ceph_mds_forward{cluster=~\"$cluster|\", }[$__rate_interval]) * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
+          "expr": "sum(max by (ceph_daemon) (rate(ceph_mds_forward{cluster=~\"$cluster|\"}[$__rate_interval])) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})))",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -1329,7 +1329,7 @@
             "uid": "thanos"
           },
           "editorMode": "code",
-          "expr": "sum(increase(ceph_mds_reply_latency_sum{cluster=~\"$cluster|\", }[$__rate_interval]) * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})) / sum(increase(ceph_mds_reply_latency_count{cluster=~\"$cluster|\", }[$__rate_interval]) * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
+          "expr": "sum(max by (ceph_daemon) (increase(ceph_mds_reply_latency_sum{cluster=~\"$cluster|\"}[$__rate_interval])) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))) / sum(max by (ceph_daemon) (increase(ceph_mds_reply_latency_count{cluster=~\"$cluster|\"}[$__rate_interval])) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))) * 1000 >= 0",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -1409,7 +1409,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(ceph_mds_caps{cluster=~\"$cluster|\", } * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
+          "expr": "sum(max by (ceph_daemon) (ceph_mds_caps{cluster=~\"$cluster|\"}) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})))",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -1488,7 +1488,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(rate(ceph_pool_wr{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"}[$__rate_interval]))",
+          "expr": "sum(max by (pool_id) (rate(ceph_pool_wr{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
           "format": "time_series",
           "instant": true,
           "interval": "$__rate_interval",
@@ -1567,7 +1567,7 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "sum(rate(ceph_pool_rd_bytes{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"}[$__rate_interval]))",
+          "expr": "sum(max by (pool_id) (rate(ceph_pool_rd_bytes{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
           "format": "time_series",
           "interval": "$__rate_interval",
           "intervalFactor": 1,
@@ -1685,14 +1685,14 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "ceph_mds_rank_perf_cpu_usage{cluster=~\"$cluster|\"}",
+          "expr": "max by (ceph_daemon) (ceph_mds_load_cent{cluster=~\"$cluster|\"})",
           "instant": false,
-          "legendFormat": "{{ceph_daemon}} (rank {{rank}})",
+          "legendFormat": "{{ceph_daemon}}",
           "range": true,
           "refId": "A"
         }
       ],
-      "title": "CPU",
+      "title": "MDS Load",
       "type": "timeseries"
     },
     {
@@ -1753,7 +1753,8 @@
                 "value": 80
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
@@ -1788,14 +1789,14 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "ceph_mds_rank_perf_open_requests{cluster=~\"$cluster|\"}",
+          "expr": "max by (ceph_daemon) (ceph_mds_inodes_with_caps{cluster=~\"$cluster|\"})",
           "instant": false,
-          "legendFormat": "{{ceph_daemon}} (rank {{rank}})",
+          "legendFormat": "{{ceph_daemon}}",
           "range": true,
           "refId": "A"
         }
       ],
-      "title": "Open Requests",
+      "title": "Inodes with Caps",
       "type": "timeseries"
     },
     {
@@ -1859,7 +1860,20 @@
           },
           "unit": "kbytes"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Heap.*"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -1891,7 +1905,7 @@
             "uid": "thanos"
           },
           "editorMode": "code",
-          "expr": "ceph_mds_mem_heap{cluster=~\"$cluster|\"}",
+          "expr": "max by (ceph_daemon) (ceph_mds_mem_heap{cluster=~\"$cluster|\"})",
           "hide": false,
           "instant": false,
           "legendFormat": "Heap - {{ceph_daemon}}",
@@ -1905,7 +1919,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "ceph_mds_mem_rss{cluster=~\"$cluster|\"}",
+          "expr": "max by (ceph_daemon) (ceph_mds_mem_rss{cluster=~\"$cluster|\"})",
           "instant": false,
           "legendFormat": "RSS - {{ceph_daemon}}",
           "range": true,
@@ -1982,7 +1996,7 @@
               }
             ]
           },
-          "unit": "short"
+          "unit": "ops"
         },
         "overrides": []
       },
@@ -2013,10 +2027,10 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "rate(ceph_mds_server_handle_client_request{cluster=~\"$cluster|\", }[$__rate_interval]) * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})",
+          "expr": "max by (ceph_daemon) (rate(ceph_mds_server_handle_client_request{cluster=~\"$cluster|\"}[$__rate_interval])) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
           "format": "time_series",
           "intervalFactor": 1,
-          "legendFormat": "{{ ceph_daemon }}",
+          "legendFormat": "{{ceph_daemon}}",
           "range": true,
           "refId": "A"
         }
@@ -2079,7 +2093,7 @@
               }
             ]
           },
-          "unit": "short"
+          "unit": "ops"
         },
         "overrides": []
       },
@@ -2110,10 +2124,10 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "rate(ceph_mds_forward{cluster=~\"$cluster|\", }[$__rate_interval]) * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})",
+          "expr": "max by (ceph_daemon) (rate(ceph_mds_forward{cluster=~\"$cluster|\"}[$__rate_interval])) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
           "format": "time_series",
           "intervalFactor": 1,
-          "legendFormat": "{{ ceph_daemon }}",
+          "legendFormat": "{{ceph_daemon}}",
           "refId": "A"
         }
       ],
@@ -2175,7 +2189,7 @@
               }
             ]
           },
-          "unit": "short"
+          "unit": "ops"
         },
         "overrides": []
       },
@@ -2207,10 +2221,10 @@
             "uid": "thanos"
           },
           "editorMode": "code",
-          "expr": "rate(ceph_mds_server_handle_peer_request{cluster=~\"$cluster|\", }[$__rate_interval]) * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})",
+          "expr": "max by (ceph_daemon) (rate(ceph_mds_server_handle_peer_request{cluster=~\"$cluster|\"}[$__rate_interval])) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
           "format": "time_series",
           "intervalFactor": 1,
-          "legendFormat": "{{ ceph_daemon }}",
+          "legendFormat": "{{ceph_daemon}}",
           "range": true,
           "refId": "A"
         }
@@ -2304,10 +2318,10 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "ceph_mds_sessions_session_count{cluster=~\"$cluster|\", } * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})",
+          "expr": "max by (ceph_daemon) (ceph_mds_sessions_session_count{cluster=~\"$cluster|\"}) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
           "format": "time_series",
           "intervalFactor": 1,
-          "legendFormat": "{{ ceph_daemon }}",
+          "legendFormat": "{{ceph_daemon}}",
           "refId": "A"
         }
       ],
@@ -2401,10 +2415,10 @@
             "uid": "thanos"
           },
           "editorMode": "code",
-          "expr": "sum by (ceph_daemon) (increase(ceph_mds_reply_latency_sum{cluster=~\"$cluster|\", }[$__rate_interval]) * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})) / sum by (ceph_daemon) (increase(ceph_mds_reply_latency_count{cluster=~\"$cluster|\", }[$__rate_interval]) * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
+          "expr": "(max by (ceph_daemon) (increase(ceph_mds_reply_latency_sum{cluster=~\"$cluster|\"}[$__rate_interval])) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))) / (max by (ceph_daemon) (increase(ceph_mds_reply_latency_count{cluster=~\"$cluster|\"}[$__rate_interval])) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))) * 1000 >= 0",
           "format": "time_series",
           "intervalFactor": 1,
-          "legendFormat": "{{ ceph_daemon }}",
+          "legendFormat": "{{ceph_daemon}}",
           "range": true,
           "refId": "A"
         }
@@ -2463,7 +2477,7 @@
             "mode": "absolute",
             "steps": []
           },
-          "unit": "none"
+          "unit": "ops"
         },
         "overrides": []
       },
@@ -2490,14 +2504,14 @@
       "pluginVersion": "12.3.1",
       "targets": [
         {
-          "expr": "sum(rate(ceph_objecter_op_r{cluster=~\"$cluster|\", }[$__rate_interval]) * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
+          "expr": "max by (ceph_daemon) (rate(ceph_objecter_op_r{cluster=~\"$cluster|\"}[$__rate_interval])) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
           "format": "time_series",
           "intervalFactor": 1,
           "legendFormat": "Read Ops",
           "refId": "A"
         },
         {
-          "expr": "sum(rate(ceph_objecter_op_w{cluster=~\"$cluster|\", }[$__rate_interval]) * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
+          "expr": "max by (ceph_daemon) (rate(ceph_objecter_op_w{cluster=~\"$cluster|\"}[$__rate_interval])) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
           "format": "time_series",
           "intervalFactor": 1,
           "legendFormat": "Write Ops",
@@ -2575,7 +2589,7 @@
               }
             ]
           },
-          "unit": "short"
+          "unit": "ops"
         },
         "overrides": []
       },
@@ -2606,10 +2620,10 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "rate(ceph_mds_log_evadd{cluster=~\"$cluster|\", }[$__rate_interval]) * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})",
+          "expr": "max by (ceph_daemon) (rate(ceph_mds_log_evadd{cluster=~\"$cluster|\"}[$__rate_interval])) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
           "format": "time_series",
           "intervalFactor": 1,
-          "legendFormat": "{{ ceph_daemon }}",
+          "legendFormat": "{{ceph_daemon}}",
           "refId": "A"
         }
       ],
@@ -2702,10 +2716,10 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "ceph_mds_log_ev{cluster=~\"$cluster|\", } * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})",
+          "expr": "max by (ceph_daemon) (ceph_mds_log_ev{cluster=~\"$cluster|\"}) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
           "format": "time_series",
           "intervalFactor": 1,
-          "legendFormat": "{{ ceph_daemon }}",
+          "legendFormat": "{{ceph_daemon}}",
           "refId": "A"
         }
       ],
@@ -2798,10 +2812,10 @@
             "type": "prometheus",
             "uid": "thanos"
           },
-          "expr": "ceph_mds_log_seg{cluster=~\"$cluster|\", } * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})",
+          "expr": "max by (ceph_daemon) (ceph_mds_log_seg{cluster=~\"$cluster|\"}) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
           "format": "time_series",
           "intervalFactor": 1,
-          "legendFormat": "{{ ceph_daemon }}",
+          "legendFormat": "{{ceph_daemon}}",
           "refId": "A"
         }
       ],
@@ -2944,10 +2958,10 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "ceph_mds_mem_ino{cluster=~\"$cluster|\", } * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})",
+              "expr": "max by (ceph_daemon) (ceph_mds_mem_ino{cluster=~\"$cluster|\"}) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
               "format": "time_series",
               "intervalFactor": 1,
-              "legendFormat": "{{ ceph_daemon }}",
+              "legendFormat": "{{ceph_daemon}}",
               "refId": "A"
             }
           ],
@@ -3034,10 +3048,10 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "ceph_mds_exported_inodes{cluster=~\"$cluster|\", } * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})",
+              "expr": "max by (ceph_daemon) (ceph_mds_exported_inodes{cluster=~\"$cluster|\"}) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
               "format": "time_series",
               "intervalFactor": 1,
-              "legendFormat": "{{ ceph_daemon }}",
+              "legendFormat": "{{ceph_daemon}}",
               "refId": "A"
             }
           ],
@@ -3124,10 +3138,10 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "ceph_mds_imported_inodes{cluster=~\"$cluster|\", } * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})",
+              "expr": "max by (ceph_daemon) (ceph_mds_imported_inodes{cluster=~\"$cluster|\"}) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
               "format": "time_series",
               "intervalFactor": 1,
-              "legendFormat": "{{ ceph_daemon }}",
+              "legendFormat": "{{ceph_daemon}}",
               "refId": "A"
             }
           ],
@@ -3214,10 +3228,10 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "ceph_mds_mem_dn{cluster=~\"$cluster|\", } * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})",
+              "expr": "max by (ceph_daemon) (ceph_mds_mem_dn{cluster=~\"$cluster|\"}) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
               "format": "time_series",
               "intervalFactor": 1,
-              "legendFormat": "{{ ceph_daemon }}",
+              "legendFormat": "{{ceph_daemon}}",
               "refId": "A"
             }
           ],
@@ -3304,10 +3318,10 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "ceph_mds_caps{cluster=~\"$cluster|\", } * on(ceph_daemon) group_left() (ceph_mds_metadata{cluster=~\"$cluster\"} * on(fs_id) group_left(name) ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"})",
+              "expr": "max by (ceph_daemon) (ceph_mds_caps{cluster=~\"$cluster|\"}) * on (ceph_daemon) group_left (name) (max by (ceph_daemon, fs_id) (ceph_mds_metadata{cluster=~\"$cluster\"}) * on (fs_id) group_left (name) max by (fs_id, name) (ceph_fs_metadata{cluster=~\"$cluster\", name=~\"$name\"}))",
               "format": "time_series",
               "intervalFactor": 1,
-              "legendFormat": "{{ ceph_daemon }}",
+              "legendFormat": "{{ceph_daemon}}",
               "refId": "A"
             }
           ],
@@ -3460,7 +3474,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_max_avail{cluster=~\"$cluster|\",  pool_id=~\"^$mdatapool$\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_max_avail{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -3475,7 +3489,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_bytes_used{cluster=~\"$cluster|\",  pool_id=~\"^$mdatapool$\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -3489,7 +3503,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_bytes_used{cluster=~\"$cluster|\",  pool_id=~\"^$mdatapool$\"}) + sum(ceph_pool_max_avail{cluster=~\"$cluster|\",  pool_id=~\"^$mdatapool$\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"})) + sum(max by (pool_id) (ceph_pool_max_avail{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -3503,7 +3517,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_raw_bytes_used{cluster=~\"$cluster|\",  pool_id=~\"^$mdatapool$\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_stored_raw{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -3597,7 +3611,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_objects{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_objects{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -3610,7 +3624,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_dirty{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_dirty{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -3623,7 +3637,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_quota_objects{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_quota_objects{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -3700,7 +3714,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_bytes_used{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"}) / sum(ceph_pool_bytes_used{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"} + ceph_pool_max_avail{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"})) / (sum(max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"})) + sum(max by (pool_id) (ceph_pool_max_avail{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"})))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -3763,7 +3777,7 @@
                   }
                 ]
               },
-              "unit": "none"
+              "unit": "iops"
             },
             "overrides": []
           },
@@ -3798,7 +3812,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(rate(ceph_pool_rd{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"}[$__rate_interval]))",
+              "expr": "sum(max by (pool_id) (rate(ceph_pool_rd{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -3811,7 +3825,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(rate(ceph_pool_wr{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"}[$__rate_interval]))",
+              "expr": "sum(max by (pool_id) (rate(ceph_pool_wr{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -3874,7 +3888,7 @@
                   }
                 ]
               },
-              "unit": "decbytes"
+              "unit": "Bps"
             },
             "overrides": []
           },
@@ -3909,7 +3923,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(rate(ceph_pool_rd_bytes{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"}[$__rate_interval]))",
+              "expr": "sum(max by (pool_id) (rate(ceph_pool_rd_bytes{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -3922,7 +3936,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(rate(ceph_pool_wr_bytes{cluster=~\"$cluster|\",  pool_id=~\"$mdatapool\"}[$__rate_interval]))",
+              "expr": "sum(max by (pool_id) (rate(ceph_pool_wr_bytes{cluster=~\"$cluster|\", pool_id=~\"$mdatapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name=~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -4080,7 +4094,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_max_avail{cluster=~\"$cluster|\",  pool_id=~\"^$datapool$\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_max_avail{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -4095,7 +4109,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_bytes_used{cluster=~\"$cluster|\",  pool_id=~\"^$datapool$\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -4109,7 +4123,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_bytes_used{cluster=~\"$cluster|\",  pool_id=~\"^$datapool$\"}) + sum(ceph_pool_max_avail{cluster=~\"$cluster|\",  pool_id=~\"^$mdatapool$\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"})) + sum(max by (pool_id) (ceph_pool_max_avail{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -4123,7 +4137,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_raw_bytes_used{cluster=~\"$cluster|\",  pool_id=~\"^$datapool$\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_stored_raw{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -4217,7 +4231,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_objects{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_objects{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -4230,7 +4244,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_dirty{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_dirty{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -4243,7 +4257,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_quota_objects{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_quota_objects{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -4320,7 +4334,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(ceph_pool_bytes_used{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"}) / sum(ceph_pool_bytes_used{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"} + ceph_pool_max_avail{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"})",
+              "expr": "sum(max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"})) / (sum(max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"})) + sum(max by (pool_id) (ceph_pool_max_avail{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"})))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -4383,7 +4397,7 @@
                   }
                 ]
               },
-              "unit": "none"
+              "unit": "iops"
             },
             "overrides": []
           },
@@ -4418,7 +4432,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(rate(ceph_pool_rd{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"}[$__rate_interval]))",
+              "expr": "sum(max by (pool_id) (rate(ceph_pool_rd{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -4431,7 +4445,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(rate(ceph_pool_wr{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"}[$__rate_interval]))",
+              "expr": "sum(max by (pool_id) (rate(ceph_pool_wr{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -4494,7 +4508,7 @@
                   }
                 ]
               },
-              "unit": "decbytes"
+              "unit": "Bps"
             },
             "overrides": []
           },
@@ -4529,7 +4543,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(rate(ceph_pool_rd_bytes{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"}[$__rate_interval]))",
+              "expr": "sum(max by (pool_id) (rate(ceph_pool_rd_bytes{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -4542,7 +4556,7 @@
                 "type": "prometheus",
                 "uid": "thanos"
               },
-              "expr": "sum(rate(ceph_pool_wr_bytes{cluster=~\"$cluster|\",  pool_id=~\"$datapool\"}[$__rate_interval]))",
+              "expr": "sum(max by (pool_id) (rate(ceph_pool_wr_bytes{cluster=~\"$cluster|\", pool_id=~\"$datapool\"}[$__rate_interval])) * on (pool_id) group_left() max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\", application=\"Filesystem\", name!~\".*metadata.*\"}))",
               "format": "time_series",
               "interval": "$__rate_interval",
               "intervalFactor": 1,
@@ -4570,10 +4584,7 @@
   "templating": {
     "list": [
       {
-        "current": {
-          "text": "cluster1",
-          "value": "cluster1"
-        },
+        "current": {},
         "datasource": "thanos",
         "includeAll": false,
         "label": "cluster",
@@ -4587,8 +4598,9 @@
       },
       {
         "current": {
-          "text": "a",
-          "value": "a"
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
         },
         "datasource": {
           "type": "prometheus",
@@ -4608,6 +4620,7 @@
       },
       {
         "current": {
+          "selected": true,
           "text": "All",
           "value": "$__all"
         },
@@ -4630,6 +4643,7 @@
       },
       {
         "current": {
+          "selected": true,
           "text": "All",
           "value": "$__all"
         },
@@ -4643,12 +4657,13 @@
         "name": "datapool",
         "options": [],
         "query": {
-          "query": "label_values(ceph_fs_metadata{cluster=~\"$cluster|\",  name=~\"$name\"}, data_pools)",
+          "query": "label_values(ceph_pool_metadata{application=\"Filesystem\", name!~\".*metadata.*\"}, pool_id)",
           "refId": "StandardVariableQuery"
         },
         "refresh": 1,
         "regex": "",
-        "type": "query"
+        "type": "query",
+        "definition": "label_values(ceph_pool_metadata{application=\"Filesystem\", name!~\".*metadata.*\"}, pool_id)"
       }
     ]
   },

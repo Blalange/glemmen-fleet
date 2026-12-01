@@ -131,24 +131,24 @@
       "seriesOverrides": [],
       "targets": [
         {
-          "expr": "avg(\n  rate(ceph_osd_op_r_latency_sum{cluster=~\"$cluster|\", }[$__rate_interval]) /\n  on (ceph_daemon) rate(ceph_osd_op_r_latency_count{cluster=~\"$cluster|\", }[$__rate_interval]) * 1000\n)\n",
+          "expr": "avg(max by (ceph_daemon) (rate(ceph_osd_op_r_latency_sum{cluster=~\"$cluster|\"}[$__rate_interval])) / max by (ceph_daemon) (rate(ceph_osd_op_r_latency_count{cluster=~\"$cluster|\"}[$__rate_interval])) * 1000)",
           "format": "time_series",
           "intervalFactor": 1,
           "legendFormat": "AVG read",
           "refId": "A"
         },
         {
-          "expr": "max(\n  rate(ceph_osd_op_r_latency_sum{cluster=~\"$cluster|\", }[$__rate_interval]) /\n  on (ceph_daemon) rate(ceph_osd_op_r_latency_count{cluster=~\"$cluster|\", }[$__rate_interval]) * 1000\n)\n",
+          "expr": "max(max by (ceph_daemon) (rate(ceph_osd_op_r_latency_sum{cluster=~\"$cluster|\"}[$__rate_interval])) / max by (ceph_daemon) (rate(ceph_osd_op_r_latency_count{cluster=~\"$cluster|\"}[$__rate_interval])) * 1000)",
           "format": "time_series",
           "intervalFactor": 1,
           "legendFormat": "MAX read",
           "refId": "B"
         },
         {
-          "expr": "quantile(0.95,\n  (\n    rate(ceph_osd_op_r_latency_sum{cluster=~\"$cluster|\", }[$__rate_interval]) /\n    on (ceph_daemon) rate(ceph_osd_op_r_latency_count{cluster=~\"$cluster|\", }[$__rate_interval]) * 1000\n  )\n)\n",
+          "expr": "quantile(0.95, (max by (ceph_daemon) (rate(ceph_osd_op_r_latency_sum{cluster=~\"$cluster|\"}[$__rate_interval])) / max by (ceph_daemon) (rate(ceph_osd_op_r_latency_count{cluster=~\"$cluster|\"}[$__rate_interval])) * 1000))",
           "format": "time_series",
           "intervalFactor": 1,
-          "legendFormat": "@95%ile",
+          "legendFormat": "@95%ile read",
           "refId": "C"
         }
       ],
@@ -258,11 +258,11 @@
       "styles": [],
       "targets": [
         {
-          "expr": "topk(10,\n  (sort(\n    (\n      rate(ceph_osd_op_r_latency_sum{cluster=~\"$cluster|\", }[$__rate_interval]) /\n        on (ceph_daemon) rate(ceph_osd_op_r_latency_count{cluster=~\"$cluster|\", }[$__rate_interval]) *\n        1000\n    )\n  ))\n)\n",
+          "expr": "topk(10, sort(max by (ceph_daemon) (rate(ceph_osd_op_r_latency_sum{cluster=~\"$cluster|\"}[$__rate_interval])) / max by (ceph_daemon) (rate(ceph_osd_op_r_latency_count{cluster=~\"$cluster|\"}[$__rate_interval])) * 1000))",
           "format": "table",
           "instant": true,
           "intervalFactor": 1,
-          "legendFormat": "",
+          "legendFormat": "{{ceph_daemon}}",
           "refId": "A"
         }
       ],
@@ -360,21 +360,21 @@
       "seriesOverrides": [],
       "targets": [
         {
-          "expr": "avg(\n  rate(ceph_osd_op_w_latency_sum{cluster=~\"$cluster|\", }[$__rate_interval]) /\n  on (ceph_daemon) rate(ceph_osd_op_w_latency_count{cluster=~\"$cluster|\", }[$__rate_interval]) * 1000\n)\n",
+          "expr": "avg(max by (ceph_daemon) (rate(ceph_osd_op_w_latency_sum{cluster=~\"$cluster|\"}[$__rate_interval])) / max by (ceph_daemon) (rate(ceph_osd_op_w_latency_count{cluster=~\"$cluster|\"}[$__rate_interval])) * 1000)",
           "format": "time_series",
           "intervalFactor": 1,
           "legendFormat": "AVG write",
           "refId": "A"
         },
         {
-          "expr": "max(\n  rate(ceph_osd_op_w_latency_sum{cluster=~\"$cluster|\", }[$__rate_interval]) /\n  on (ceph_daemon) rate(ceph_osd_op_w_latency_count{cluster=~\"$cluster|\", }[$__rate_interval]) * 1000\n)\n",
+          "expr": "max(max by (ceph_daemon) (rate(ceph_osd_op_w_latency_sum{cluster=~\"$cluster|\"}[$__rate_interval])) / max by (ceph_daemon) (rate(ceph_osd_op_w_latency_count{cluster=~\"$cluster|\"}[$__rate_interval])) * 1000)",
           "format": "time_series",
           "intervalFactor": 1,
           "legendFormat": "MAX write",
           "refId": "B"
         },
         {
-          "expr": "quantile(0.95,\n  (\n    rate(ceph_osd_op_w_latency_sum{cluster=~\"$cluster|\", }[$__rate_interval]) /\n    on (ceph_daemon) rate(ceph_osd_op_w_latency_count{cluster=~\"$cluster|\", }[$__rate_interval]) * 1000\n  )\n)\n",
+          "expr": "quantile(0.95, (max by (ceph_daemon) (rate(ceph_osd_op_w_latency_sum{cluster=~\"$cluster|\"}[$__rate_interval])) / max by (ceph_daemon) (rate(ceph_osd_op_w_latency_count{cluster=~\"$cluster|\"}[$__rate_interval])) * 1000))",
           "format": "time_series",
           "intervalFactor": 1,
           "legendFormat": "@95%ile write",
@@ -522,11 +522,11 @@
       "styles": [],
       "targets": [
         {
-          "expr": "topk(10,\n  (sort(\n    (rate(ceph_osd_op_w_latency_sum{cluster=~\"$cluster|\", }[$__rate_interval]) /\n      on (ceph_daemon) rate(ceph_osd_op_w_latency_count{cluster=~\"$cluster|\", }[$__rate_interval]) *\n      1000)\n  ))\n)\n",
+          "expr": "topk(10, sort(max by (ceph_daemon) (rate(ceph_osd_op_w_latency_sum{cluster=~\"$cluster|\"}[$__rate_interval])) / max by (ceph_daemon) (rate(ceph_osd_op_w_latency_count{cluster=~\"$cluster|\"}[$__rate_interval])) * 1000))",
           "format": "table",
           "instant": true,
           "intervalFactor": 1,
-          "legendFormat": "",
+          "legendFormat": "{{ceph_daemon}}",
           "refId": "A"
         }
       ],
@@ -604,7 +604,7 @@
       },
       "targets": [
         {
-          "expr": "count by (device_class) (ceph_osd_metadata{cluster=~\"$cluster|\", })",
+          "expr": "count by (device_class) (max by (ceph_daemon, device_class) (ceph_osd_metadata{cluster=~\"$cluster|\"}))",
           "format": "time_series",
           "intervalFactor": 1,
           "legendFormat": "{{device_class}}",
@@ -663,14 +663,14 @@
       },
       "targets": [
         {
-          "expr": "count(ceph_bluefs_wal_total_bytes{cluster=~\"$cluster|\", })",
+          "expr": "count(max by (ceph_daemon) (ceph_bluefs_wal_total_bytes{cluster=~\"$cluster|\"}))",
           "format": "time_series",
           "intervalFactor": 2,
           "legendFormat": "bluestore",
           "refId": "A"
         },
         {
-          "expr": "absent(ceph_bluefs_wal_total_bytes{cluster=~\"$cluster|\", }) * count(ceph_osd_metadata{cluster=~\"$cluster|\", })",
+          "expr": "(absent(ceph_bluefs_wal_total_bytes{cluster=~\"$cluster|\"}) * count(max by (ceph_daemon) (ceph_osd_metadata{cluster=~\"$cluster|\"})))",
           "format": "time_series",
           "intervalFactor": 2,
           "legendFormat": "filestore",
@@ -729,66 +729,66 @@
       },
       "targets": [
         {
-          "expr": "count(ceph_osd_stat_bytes{cluster=~\"$cluster|\", } < 1099511627776)",
+          "expr": "count(max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) < 1099511627776)",
           "format": "time_series",
           "intervalFactor": 2,
-          "legendFormat": "<1TB",
+          "legendFormat": "Less than 1 TiB",
           "refId": "A"
         },
         {
-          "expr": "count(ceph_osd_stat_bytes{cluster=~\"$cluster|\", } >= 1099511627776 < 2199023255552)",
+          "expr": "count((max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) >= 1099511627776) and (max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) < 2199023255552))",
           "format": "time_series",
           "intervalFactor": 2,
-          "legendFormat": "<2TB",
+          "legendFormat": "1-2 TiB",
           "refId": "B"
         },
         {
-          "expr": "count(ceph_osd_stat_bytes{cluster=~\"$cluster|\", } >= 2199023255552 < 3298534883328)",
+          "expr": "count((max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) >= 2199023255552) and (max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) < 3298534883328))",
           "format": "time_series",
           "intervalFactor": 2,
-          "legendFormat": "<3TB",
+          "legendFormat": "2-3 TiB",
           "refId": "C"
         },
         {
-          "expr": "count(ceph_osd_stat_bytes{cluster=~\"$cluster|\", } >= 3298534883328 < 4398046511104)",
+          "expr": "count((max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) >= 3298534883328) and (max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) < 4398046511104))",
           "format": "time_series",
           "intervalFactor": 2,
-          "legendFormat": "<4TB",
+          "legendFormat": "3-4 TiB",
           "refId": "D"
         },
         {
-          "expr": "count(ceph_osd_stat_bytes{cluster=~\"$cluster|\", } >= 4398046511104 < 6597069766656)",
+          "expr": "count((max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) >= 4398046511104) and (max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) < 6597069766656))",
           "format": "time_series",
           "intervalFactor": 2,
-          "legendFormat": "<6TB",
+          "legendFormat": "4-6 TiB",
           "refId": "E"
         },
         {
-          "expr": "count(ceph_osd_stat_bytes{cluster=~\"$cluster|\", } >= 6597069766656 < 8796093022208)",
+          "expr": "count((max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) >= 6597069766656) and (max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) < 8796093022208))",
           "format": "time_series",
           "intervalFactor": 2,
-          "legendFormat": "<8TB",
+          "legendFormat": "6-8 TiB",
           "refId": "F"
         },
         {
-          "expr": "count(ceph_osd_stat_bytes{cluster=~\"$cluster|\", } >= 8796093022208 < 10995116277760)",
+          "expr": "count((max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) >= 8796093022208) and (max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) < 10995116277760))",
           "format": "time_series",
           "intervalFactor": 2,
-          "legendFormat": "<10TB",
+          "legendFormat": "8-10 TiB",
           "refId": "G"
         },
         {
-          "expr": "count(ceph_osd_stat_bytes{cluster=~\"$cluster|\", } >= 10995116277760 < 13194139533312)",
+          "expr": "count((max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) >= 10995116277760) and (max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) < 13194139533312))",
           "format": "time_series",
           "intervalFactor": 2,
-          "legendFormat": "<12TB",
+          "legendFormat": "10-12 TiB",
           "refId": "H"
         },
         {
-          "expr": "count(ceph_osd_stat_bytes{cluster=~\"$cluster|\", } >= 13194139533312)",
+          "expr": "count(max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}) >= 13194139533312)",
           "format": "time_series",
           "intervalFactor": 2,
-          "legendFormat": "<12TB+",
+          "legendFormat": "12 TiB and up",
           "refId": "I"
         }
       ],
@@ -846,11 +846,11 @@
       "steppedLine": false,
       "targets": [
         {
-          "expr": "ceph_osd_numpg{cluster=~\"$cluster|\", }",
+          "expr": "max by (ceph_daemon) (ceph_osd_numpg{cluster=~\"$cluster|\"})",
           "format": "time_series",
           "instant": true,
           "intervalFactor": 1,
-          "legendFormat": "PGs per OSD",
+          "legendFormat": "{{ceph_daemon}}",
           "refId": "A"
         }
       ],
@@ -952,7 +952,7 @@
       "tableColumn": "",
       "targets": [
         {
-          "expr": "sum(ceph_bluestore_onode_hits{cluster=~\"$cluster|\", }) / (\n  sum(ceph_bluestore_onode_hits{cluster=~\"$cluster|\", }) +\n  sum(ceph_bluestore_onode_misses{cluster=~\"$cluster|\", })\n)\n",
+          "expr": "sum(max by (ceph_daemon) (ceph_bluestore_onode_hits{cluster=~\"$cluster|\"})) / (sum(max by (ceph_daemon) (ceph_bluestore_onode_hits{cluster=~\"$cluster|\"})) + sum(max by (ceph_daemon) (ceph_bluestore_onode_misses{cluster=~\"$cluster|\"})))",
           "format": "time_series",
           "intervalFactor": 1,
           "legendFormat": "",
@@ -961,7 +961,7 @@
       ],
       "thresholds": ".75",
       "title": "OSD onode Hits Ratio",
-      "type": "singlestat",
+      "type": "stat",
       "valueFontSize": "80%",
       "valueMaps": [
         {
@@ -970,7 +970,48 @@
           "value": "null"
         }
       ],
-      "valueName": "current"
+      "valueName": "current",
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.6
+              },
+              {
+                "color": "green",
+                "value": 0.8
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      }
     },
     {
       "collapse": false,
@@ -1060,17 +1101,17 @@
       "seriesOverrides": [],
       "targets": [
         {
-          "expr": "round(sum(rate(ceph_pool_rd{cluster=~\"$cluster|\", }[$__rate_interval])))",
+          "expr": "round(sum(max by (pool_id) (rate(ceph_pool_rd{cluster=~\"$cluster|\"}[$__rate_interval]))))",
           "format": "time_series",
           "intervalFactor": 1,
-          "legendFormat": "Reads",
+          "legendFormat": "Read",
           "refId": "A"
         },
         {
-          "expr": "round(sum(rate(ceph_pool_wr{cluster=~\"$cluster|\", }[$__rate_interval])))",
+          "expr": "round(sum(max by (pool_id) (rate(ceph_pool_wr{cluster=~\"$cluster|\"}[$__rate_interval]))))",
           "format": "time_series",
           "intervalFactor": 1,
-          "legendFormat": "Writes",
+          "legendFormat": "Write",
           "refId": "B"
         }
       ],
@@ -1181,11 +1222,11 @@
       "styles": [],
       "targets": [
         {
-          "expr": "topk(10,\n  (ceph_daemon_health_metrics{type=\"SLOW_OPS\", ceph_daemon=~\"osd.*\"})\n)\n",
+          "expr": "topk(10, max by (ceph_daemon) (ceph_daemon_health_metrics{type=\"SLOW_OPS\", ceph_daemon=~\"osd.*\", cluster=~\"$cluster|\"}) > 0)",
           "format": "table",
           "instant": true,
           "intervalFactor": 1,
-          "legendFormat": "",
+          "legendFormat": "{{ceph_daemon}}",
           "refId": "A"
         }
       ],
@@ -1221,11 +1262,12 @@
   ],
   "refresh": "30s",
   "rows": [],
-  "schemaVersion": 16,
+  "schemaVersion": 39,
   "style": "dark",
   "tags": [
     "ceph-mixin",
-    "overview"
+    "overview",
+    "osd"
   ],
   "templating": {
     "list": [
@@ -1252,7 +1294,7 @@
     ]
   },
   "time": {
-    "from": "now-1h",
+    "from": "now-6h",
     "to": "now"
   },
   "timepicker": {
@@ -1283,5 +1325,5 @@
   "timezone": "",
   "title": "Ceph OSDs - Overview",
   "uid": "lo02I1Aiz",
-  "version": 0
+  "version": 1
 }

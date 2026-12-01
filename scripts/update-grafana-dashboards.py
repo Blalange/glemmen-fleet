@@ -4,9 +4,15 @@
 Downloads dashboard JSON files into the Grafana dashboards directory. The
 Kustomization's configMapGenerator turns them into ConfigMaps labelled
 grafana_dashboard: "1", so no YAML is generated here. Dashboards that are
-maintained by hand (cluster-specs, disk-health, the Flux dashboards, and the
-trimmed YugabyteDB dashboard) are not listed in DASHBOARDS and are left
-untouched.
+maintained by hand (cluster-specs, disk-health, the Flux dashboards, the
+Ceph dashboards, and the trimmed YugabyteDB dashboard) are not listed in
+DASHBOARDS and are left untouched.
+
+The Ceph dashboards were forked from the upstream Ceph mixin and now carry
+local fixes: every query deduplicates series by ceph_daemon/pool_id so it
+survives rook-ceph-exporter rollouts, and the RGW dashboard no longer joins
+exporter metrics to mgr metadata. Keep them out of DASHBOARDS so rerunning
+this script cannot overwrite those fixes; update them from upstream by hand.
 
 Each entry in DASHBOARDS points at a raw dashboard JSON and names the output
 file (and optionally a subdirectory). When adding a dashboard here, also add
@@ -27,31 +33,6 @@ import urllib.request
 from pathlib import Path
 
 DASHBOARDS = [
-    {
-        "file": "ceph-cluster.json",
-        "dir": "ceph",
-        "url": "https://raw.githubusercontent.com/ceph/ceph/main/monitoring/ceph-mixin/dashboards_out/ceph-cluster.json",
-    },
-    {
-        "file": "cephfsdashboard.json",
-        "dir": "ceph",
-        "url": "https://raw.githubusercontent.com/ceph/ceph/main/monitoring/ceph-mixin/dashboards_out/cephfsdashboard.json",
-    },
-    {
-        "file": "osds-overview.json",
-        "dir": "ceph",
-        "url": "https://raw.githubusercontent.com/ceph/ceph/main/monitoring/ceph-mixin/dashboards_out/osds-overview.json",
-    },
-    {
-        "file": "pool-overview.json",
-        "dir": "ceph",
-        "url": "https://raw.githubusercontent.com/ceph/ceph/main/monitoring/ceph-mixin/dashboards_out/pool-overview.json",
-    },
-    {
-        "file": "radosgw-overview.json",
-        "dir": "ceph",
-        "url": "https://raw.githubusercontent.com/ceph/ceph/main/monitoring/ceph-mixin/dashboards_out/radosgw-overview.json",
-    },
     {
         "file": "node-exporter-full.json",
         "dir": "node-exporter",

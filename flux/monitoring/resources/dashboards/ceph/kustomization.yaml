@@ -1,9 +1,13 @@
-# Ceph dashboards from the upstream Ceph mixin:
+# Ceph dashboards, forked from the upstream Ceph mixin:
 # https://github.com/ceph/ceph/tree/main/monitoring/ceph-mixin/dashboards_out
 #
 # The dashboards use the raw ceph_* metrics exported by the mgr Prometheus
-# module, so they do not need the mixin recording rules. The download script
-# rewrites their datasource references to the provisioned Thanos data source.
+# module, so they do not need the mixin recording rules. They are maintained
+# locally: every query is deduplicated for rook-ceph-exporter rollouts (two
+# pods can export the same ceph_daemon) and they use the Thanos data source.
+# They are intentionally not listed in scripts/update-grafana-dashboards.py,
+# so rerunning that script does not overwrite the local fixes. The two fleet
+# dashboards at the end are local additions, not upstream files.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: monitoring
@@ -23,6 +27,12 @@ configMapGenerator:
   - name: grafana-dashboard-ceph-rgw
     files:
       - radosgw-overview.json
+  - name: grafana-dashboard-ceph-fleet
+    files:
+      - ceph-fleet-overview.json
+  - name: grafana-dashboard-ceph-capacity
+    files:
+      - ceph-capacity-planning.json
 commonAnnotations:
   grafana_folder: Ceph
 generatorOptions:

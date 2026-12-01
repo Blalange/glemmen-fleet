@@ -1,703 +1,479 @@
 {
-  "__inputs": [],
-  "__requires": [],
   "annotations": {
     "list": [
       {
         "builtIn": 1,
-        "datasource": "-- Grafana --",
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
         "enable": true,
         "hide": true,
         "iconColor": "rgba(0, 211, 255, 1)",
         "name": "Annotations & Alerts",
-        "showIn": 0,
-        "tags": [],
         "type": "dashboard"
       }
     ]
   },
-  "description": "",
-  "editable": false,
-  "gnetId": null,
-  "graphTooltip": 0,
-  "hideControls": false,
+  "description": "Pool capacity, IOPS, bandwidth and compression. All joins are duplicate-safe.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
   "id": null,
-  "links": [
-    {
-      "asDropdown": true,
-      "icon": "external link",
-      "includeVars": true,
-      "keepTime": true,
-      "tags": [],
-      "targetBlank": false,
-      "title": "Browse Dashboards",
-      "tooltip": "",
-      "type": "dashboards",
-      "url": ""
-    }
-  ],
+  "links": [],
+  "liveNow": false,
   "panels": [
     {
-      "cacheTimeout": null,
-      "colorBackground": false,
-      "colorValue": false,
-      "colors": [
-        "#299c46",
-        "rgba(237, 129, 40, 0.89)",
-        "#d44a3a"
-      ],
-      "datasource": "thanos",
-      "format": "none",
-      "gauge": {
-        "maxValue": 100,
-        "minValue": 0,
-        "show": false,
-        "thresholdLabels": false,
-        "thresholdMarkers": true
-      },
+      "collapsed": false,
       "gridPos": {
-        "h": 3,
-        "w": 3,
+        "h": 1,
+        "w": 24,
         "x": 0,
         "y": 0
       },
-      "id": 2,
-      "interval": null,
-      "links": [],
-      "mappingType": 1,
-      "mappingTypes": [
-        {
-          "name": "value to text",
-          "value": 1
-        },
-        {
-          "name": "range to text",
-          "value": 2
-        }
-      ],
-      "maxDataPoints": 100,
-      "nullPointMode": "connected",
-      "nullText": null,
-      "postfix": "",
-      "postfixFontSize": "50%",
-      "prefix": "",
-      "prefixFontSize": "50%",
-      "rangeMaps": [
-        {
-          "from": "null",
-          "text": "N/A",
-          "to": "null"
-        }
-      ],
-      "sparkline": {
-        "fillColor": "rgba(31, 118, 189, 0.18)",
-        "full": false,
-        "lineColor": "rgb(31, 120, 193)",
-        "show": false
-      },
-      "tableColumn": "",
-      "targets": [
-        {
-          "expr": "count(ceph_pool_metadata{cluster=~\"$cluster|\", })",
-          "format": "table",
-          "instant": true,
-          "intervalFactor": 1,
-          "legendFormat": "",
-          "refId": "A"
-        }
-      ],
-      "thresholds": "",
-      "title": "Pools",
-      "type": "singlestat",
-      "valueFontSize": "80%",
-      "valueMaps": [
-        {
-          "op": "=",
-          "text": "N/A",
-          "value": "null"
-        }
-      ],
-      "valueName": "avg"
+      "id": 201,
+      "panels": [],
+      "title": "Summary",
+      "type": "row"
     },
     {
-      "cacheTimeout": null,
-      "colorBackground": false,
-      "colorValue": false,
-      "colors": [
-        "#299c46",
-        "rgba(237, 129, 40, 0.89)",
-        "#d44a3a"
-      ],
-      "datasource": "thanos",
-      "description": "Count of the pools that have compression enabled",
-      "format": "none",
-      "gauge": {
-        "maxValue": 100,
-        "minValue": 0,
-        "show": false,
-        "thresholdLabels": false,
-        "thresholdMarkers": true
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
-        "h": 3,
+        "h": 4,
+        "w": 3,
+        "x": 0,
+        "y": 1
+      },
+      "id": 202,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "count(max by (pool_id) (ceph_pool_metadata{cluster=~\"$cluster|\"}))",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "title": "Pools",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
         "w": 3,
         "x": 3,
-        "y": 0
+        "y": 1
       },
-      "id": 3,
-      "interval": null,
-      "links": [],
-      "mappingType": 1,
-      "mappingTypes": [
-        {
-          "name": "value to text",
-          "value": 1
+      "id": 203,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        {
-          "name": "range to text",
-          "value": 2
-        }
-      ],
-      "maxDataPoints": 100,
-      "nullPointMode": "connected",
-      "nullText": null,
-      "postfix": "",
-      "postfixFontSize": "50%",
-      "prefix": "",
-      "prefixFontSize": "50%",
-      "rangeMaps": [
-        {
-          "from": "null",
-          "text": "N/A",
-          "to": "null"
-        }
-      ],
-      "sparkline": {
-        "fillColor": "rgba(31, 118, 189, 0.18)",
-        "full": false,
-        "lineColor": "rgb(31, 120, 193)",
-        "show": false
+        "textMode": "auto",
+        "wideLayout": true
       },
-      "tableColumn": "",
       "targets": [
         {
-          "expr": "count(ceph_pool_metadata{compression_mode!=\"none\", cluster=~\"$cluster|\", })",
-          "format": "",
-          "intervalFactor": 1,
-          "legendFormat": "",
-          "refId": "A"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "count(max by (pool_id) (ceph_pool_metadata{compression_mode!=\"none\", cluster=~\"$cluster|\"})) or vector(0)",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
         }
       ],
-      "thresholds": "",
       "title": "Pools with Compression",
-      "type": "singlestat",
-      "valueFontSize": "80%",
-      "valueMaps": [
-        {
-          "op": "=",
-          "text": "N/A",
-          "value": "null"
-        }
-      ],
-      "valueName": "current"
+      "type": "stat"
     },
     {
-      "cacheTimeout": null,
-      "colorBackground": false,
-      "colorValue": false,
-      "colors": [
-        "#299c46",
-        "rgba(237, 129, 40, 0.89)",
-        "#d44a3a"
-      ],
-      "datasource": "thanos",
-      "description": "Total raw capacity available to the cluster",
-      "format": "bytes",
-      "gauge": {
-        "maxValue": 100,
-        "minValue": 0,
-        "show": false,
-        "thresholdLabels": false,
-        "thresholdMarkers": true
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "bytes"
+        },
+        "overrides": []
       },
       "gridPos": {
-        "h": 3,
+        "h": 4,
         "w": 3,
         "x": 6,
-        "y": 0
+        "y": 1
       },
-      "id": 4,
-      "interval": null,
-      "links": [],
-      "mappingType": 1,
-      "mappingTypes": [
-        {
-          "name": "value to text",
-          "value": 1
+      "id": 204,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        {
-          "name": "range to text",
-          "value": 2
-        }
-      ],
-      "maxDataPoints": 100,
-      "nullPointMode": "connected",
-      "nullText": null,
-      "postfix": "",
-      "postfixFontSize": "50%",
-      "prefix": "",
-      "prefixFontSize": "50%",
-      "rangeMaps": [
-        {
-          "from": "null",
-          "text": "N/A",
-          "to": "null"
-        }
-      ],
-      "sparkline": {
-        "fillColor": "rgba(31, 118, 189, 0.18)",
-        "full": false,
-        "lineColor": "rgb(31, 120, 193)",
-        "show": false
+        "textMode": "auto",
+        "wideLayout": true
       },
-      "tableColumn": "",
       "targets": [
         {
-          "expr": "sum(ceph_osd_stat_bytes{cluster=~\"$cluster|\", })",
-          "format": "",
-          "intervalFactor": 1,
-          "legendFormat": "",
-          "refId": "A"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "sum(max by (ceph_daemon) (ceph_osd_stat_bytes{cluster=~\"$cluster|\"}))",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
         }
       ],
-      "thresholds": "",
       "title": "Total Raw Capacity",
-      "type": "singlestat",
-      "valueFontSize": "80%",
-      "valueMaps": [
-        {
-          "op": "=",
-          "text": "N/A",
-          "value": "null"
-        }
-      ],
-      "valueName": "current"
+      "type": "stat"
     },
     {
-      "cacheTimeout": null,
-      "colorBackground": false,
-      "colorValue": false,
-      "colors": [
-        "#299c46",
-        "rgba(237, 129, 40, 0.89)",
-        "#d44a3a"
-      ],
-      "datasource": "thanos",
-      "description": "Total raw capacity consumed by user data and associated overheads (metadata + redundancy)",
-      "format": "bytes",
-      "gauge": {
-        "maxValue": 100,
-        "minValue": 0,
-        "show": false,
-        "thresholdLabels": false,
-        "thresholdMarkers": true
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "bytes"
+        },
+        "overrides": []
       },
       "gridPos": {
-        "h": 3,
+        "h": 4,
         "w": 3,
         "x": 9,
-        "y": 0
+        "y": 1
       },
-      "id": 5,
-      "interval": null,
-      "links": [],
-      "mappingType": 1,
-      "mappingTypes": [
-        {
-          "name": "value to text",
-          "value": 1
+      "id": 205,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        {
-          "name": "range to text",
-          "value": 2
-        }
-      ],
-      "maxDataPoints": 100,
-      "nullPointMode": "connected",
-      "nullText": null,
-      "postfix": "",
-      "postfixFontSize": "50%",
-      "prefix": "",
-      "prefixFontSize": "50%",
-      "rangeMaps": [
-        {
-          "from": "null",
-          "text": "N/A",
-          "to": "null"
-        }
-      ],
-      "sparkline": {
-        "fillColor": "rgba(31, 118, 189, 0.18)",
-        "full": false,
-        "lineColor": "rgb(31, 120, 193)",
-        "show": false
+        "textMode": "auto",
+        "wideLayout": true
       },
-      "tableColumn": "",
       "targets": [
         {
-          "expr": "sum(ceph_pool_bytes_used{cluster=~\"$cluster|\", })",
-          "format": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "sum(max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\"}))",
+          "refId": "A",
+          "format": "time_series",
           "instant": true,
-          "intervalFactor": 1,
-          "legendFormat": "",
-          "refId": "A"
+          "range": false
         }
       ],
-      "thresholds": "",
       "title": "Raw Capacity Consumed",
-      "type": "singlestat",
-      "valueFontSize": "80%",
-      "valueMaps": [
-        {
-          "op": "=",
-          "text": "N/A",
-          "value": "null"
-        }
-      ],
-      "valueName": "current"
+      "type": "stat"
     },
     {
-      "cacheTimeout": null,
-      "colorBackground": false,
-      "colorValue": false,
-      "colors": [
-        "#299c46",
-        "rgba(237, 129, 40, 0.89)",
-        "#d44a3a"
-      ],
-      "datasource": "thanos",
-      "description": "Total of client data stored in the cluster",
-      "format": "bytes",
-      "gauge": {
-        "maxValue": 100,
-        "minValue": 0,
-        "show": false,
-        "thresholdLabels": false,
-        "thresholdMarkers": true
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "bytes"
+        },
+        "overrides": []
       },
       "gridPos": {
-        "h": 3,
+        "h": 4,
         "w": 3,
         "x": 12,
-        "y": 0
+        "y": 1
       },
-      "id": 6,
-      "interval": null,
-      "links": [],
-      "mappingType": 1,
-      "mappingTypes": [
-        {
-          "name": "value to text",
-          "value": 1
+      "id": 206,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        {
-          "name": "range to text",
-          "value": 2
-        }
-      ],
-      "maxDataPoints": 100,
-      "nullPointMode": "connected",
-      "nullText": null,
-      "postfix": "",
-      "postfixFontSize": "50%",
-      "prefix": "",
-      "prefixFontSize": "50%",
-      "rangeMaps": [
-        {
-          "from": "null",
-          "text": "N/A",
-          "to": "null"
-        }
-      ],
-      "sparkline": {
-        "fillColor": "rgba(31, 118, 189, 0.18)",
-        "full": false,
-        "lineColor": "rgb(31, 120, 193)",
-        "show": false
+        "textMode": "auto",
+        "wideLayout": true
       },
-      "tableColumn": "",
       "targets": [
         {
-          "expr": "sum(ceph_pool_stored{cluster=~\"$cluster|\", })",
-          "format": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "sum(max by (pool_id) (ceph_pool_stored{cluster=~\"$cluster|\"}))",
+          "refId": "A",
+          "format": "time_series",
           "instant": true,
-          "intervalFactor": 1,
-          "legendFormat": "",
-          "refId": "A"
+          "range": false
         }
       ],
-      "thresholds": "",
-      "title": "Logical Stored ",
-      "type": "singlestat",
-      "valueFontSize": "80%",
-      "valueMaps": [
-        {
-          "op": "=",
-          "text": "N/A",
-          "value": "null"
-        }
-      ],
-      "valueName": "current"
+      "title": "Logical Stored",
+      "type": "stat"
     },
     {
-      "cacheTimeout": null,
-      "colorBackground": false,
-      "colorValue": false,
-      "colors": [
-        "#299c46",
-        "rgba(237, 129, 40, 0.89)",
-        "#d44a3a"
-      ],
-      "datasource": "thanos",
-      "description": "A compression saving is determined as the data eligible to be compressed minus the capacity used to store the data after compression",
-      "format": "bytes",
-      "gauge": {
-        "maxValue": 100,
-        "minValue": 0,
-        "show": false,
-        "thresholdLabels": false,
-        "thresholdMarkers": true
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "bytes"
+        },
+        "overrides": []
       },
       "gridPos": {
-        "h": 3,
+        "h": 4,
         "w": 3,
         "x": 15,
-        "y": 0
+        "y": 1
       },
-      "id": 7,
-      "interval": null,
-      "links": [],
-      "mappingType": 1,
-      "mappingTypes": [
-        {
-          "name": "value to text",
-          "value": 1
+      "id": 207,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        {
-          "name": "range to text",
-          "value": 2
-        }
-      ],
-      "maxDataPoints": 100,
-      "nullPointMode": "connected",
-      "nullText": null,
-      "postfix": "",
-      "postfixFontSize": "50%",
-      "prefix": "",
-      "prefixFontSize": "50%",
-      "rangeMaps": [
-        {
-          "from": "null",
-          "text": "N/A",
-          "to": "null"
-        }
-      ],
-      "sparkline": {
-        "fillColor": "rgba(31, 118, 189, 0.18)",
-        "full": false,
-        "lineColor": "rgb(31, 120, 193)",
-        "show": false
+        "textMode": "auto",
+        "wideLayout": true
       },
-      "tableColumn": "",
       "targets": [
         {
-          "expr": "sum(\n  ceph_pool_compress_under_bytes{cluster=~\"$cluster|\", } -\n    ceph_pool_compress_bytes_used{cluster=~\"$cluster|\", }\n)\n",
-          "format": "",
-          "intervalFactor": 1,
-          "legendFormat": "",
-          "refId": "A"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "sum((max by (pool_id) (ceph_pool_compress_under_bytes{cluster=~\"$cluster|\"}) - max by (pool_id) (ceph_pool_compress_bytes_used{cluster=~\"$cluster|\"})) > 0) or vector(0)",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
         }
       ],
-      "thresholds": "",
       "title": "Compression Savings",
-      "type": "singlestat",
-      "valueFontSize": "80%",
-      "valueMaps": [
-        {
-          "op": "=",
-          "text": "N/A",
-          "value": "null"
-        }
-      ],
-      "valueName": "current"
+      "type": "stat"
     },
     {
-      "cacheTimeout": null,
-      "colorBackground": false,
-      "colorValue": false,
-      "colors": [
-        "#299c46",
-        "rgba(237, 129, 40, 0.89)",
-        "#d44a3a"
-      ],
-      "datasource": "thanos",
-      "description": "Indicates how suitable the data is within the pools that are/have been enabled for compression - averaged across all pools holding compressed data",
-      "format": "percent",
-      "gauge": {
-        "maxValue": 100,
-        "minValue": 0,
-        "show": false,
-        "thresholdLabels": false,
-        "thresholdMarkers": true
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "none",
+          "decimals": 2
+        },
+        "overrides": []
       },
       "gridPos": {
-        "h": 3,
+        "h": 4,
         "w": 3,
         "x": 18,
-        "y": 0
+        "y": 1
       },
-      "id": 8,
-      "interval": null,
-      "links": [],
-      "mappingType": 1,
-      "mappingTypes": [
-        {
-          "name": "value to text",
-          "value": 1
+      "id": 208,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        {
-          "name": "range to text",
-          "value": 2
-        }
-      ],
-      "maxDataPoints": 100,
-      "nullPointMode": "connected",
-      "nullText": null,
-      "postfix": "",
-      "postfixFontSize": "50%",
-      "prefix": "",
-      "prefixFontSize": "50%",
-      "rangeMaps": [
-        {
-          "from": "null",
-          "text": "N/A",
-          "to": "null"
-        }
-      ],
-      "sparkline": {
-        "fillColor": "rgba(31, 118, 189, 0.18)",
-        "full": false,
-        "lineColor": "rgb(31, 120, 193)",
-        "show": false
+        "textMode": "auto",
+        "wideLayout": true
       },
-      "tableColumn": "",
       "targets": [
         {
-          "expr": "(\n  sum(ceph_pool_compress_under_bytes{cluster=~\"$cluster|\", } > 0) /\n    sum(ceph_pool_stored_raw{cluster=~\"$cluster|\", } and ceph_pool_compress_under_bytes{cluster=~\"$cluster|\", } > 0)\n) * 100\n",
-          "format": "table",
-          "intervalFactor": 1,
-          "legendFormat": "",
-          "refId": "A"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "((sum(max by (pool_id) (ceph_pool_compress_under_bytes{cluster=~\"$cluster|\"})) / sum(max by (pool_id) (ceph_pool_compress_bytes_used{cluster=~\"$cluster|\"}))) >= 1) or vector(1)",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
         }
       ],
-      "thresholds": "",
-      "title": "Compression Eligibility",
-      "type": "singlestat",
-      "valueFontSize": "80%",
-      "valueMaps": [
-        {
-          "op": "=",
-          "text": "N/A",
-          "value": "null"
-        }
-      ],
-      "valueName": "current"
+      "title": "Compression Factor",
+      "type": "stat"
     },
     {
-      "cacheTimeout": null,
-      "colorBackground": false,
-      "colorValue": false,
-      "colors": [
-        "#299c46",
-        "rgba(237, 129, 40, 0.89)",
-        "#d44a3a"
-      ],
-      "datasource": "thanos",
-      "description": "This factor describes the average ratio of data eligible to be compressed divided by the data actually stored. It does not account for data written that was ineligible for compression (too small, or compression yield too low)",
-      "format": "none",
-      "gauge": {
-        "maxValue": 100,
-        "minValue": 0,
-        "show": false,
-        "thresholdLabels": false,
-        "thresholdMarkers": true
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "percentunit",
+          "decimals": 1
+        },
+        "overrides": []
       },
       "gridPos": {
-        "h": 3,
+        "h": 4,
         "w": 3,
         "x": 21,
-        "y": 0
+        "y": 1
       },
-      "id": 9,
-      "interval": null,
-      "links": [],
-      "mappingType": 1,
-      "mappingTypes": [
-        {
-          "name": "value to text",
-          "value": 1
+      "id": 209,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        {
-          "name": "range to text",
-          "value": 2
-        }
-      ],
-      "maxDataPoints": 100,
-      "nullPointMode": "connected",
-      "nullText": null,
-      "postfix": "",
-      "postfixFontSize": "50%",
-      "prefix": "",
-      "prefixFontSize": "50%",
-      "rangeMaps": [
-        {
-          "from": "null",
-          "text": "N/A",
-          "to": "null"
-        }
-      ],
-      "sparkline": {
-        "fillColor": "rgba(31, 118, 189, 0.18)",
-        "full": false,
-        "lineColor": "rgb(31, 120, 193)",
-        "show": false
+        "textMode": "auto",
+        "wideLayout": true
       },
-      "tableColumn": "",
       "targets": [
         {
-          "expr": "sum(\n  ceph_pool_compress_under_bytes{cluster=~\"$cluster|\", } > 0)\n    / sum(ceph_pool_compress_bytes_used{cluster=~\"$cluster|\", } > 0\n)\n",
-          "format": "",
-          "intervalFactor": 1,
-          "legendFormat": "",
-          "refId": "A"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "sum(max by (pool_id) (ceph_pool_stored_raw{cluster=~\"$cluster|\"}) and (max by (pool_id) (ceph_pool_compress_under_bytes{cluster=~\"$cluster|\"}) > 0)) / sum(max by (pool_id) (ceph_pool_stored_raw{cluster=~\"$cluster|\"})) or vector(0)",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
         }
       ],
-      "thresholds": "",
-      "title": "Compression Factor",
-      "type": "singlestat",
-      "valueFontSize": "80%",
-      "valueMaps": [
-        {
-          "op": "=",
-          "text": "N/A",
-          "value": "null"
-        }
-      ],
-      "valueName": "current"
+      "title": "Compression Eligibility",
+      "type": "stat",
+      "description": "Share of raw stored bytes in pools that have compressible data"
     },
     {
-      "columns": [],
-      "datasource": "thanos",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "id": 210,
+      "panels": [],
+      "title": "Pools",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
+      "description": "Per-pool capacity, IOPS, bandwidth and compression. Values are deduplicated by pool_id before the join.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -705,72 +481,15 @@
             "cellOptions": {
               "type": "auto"
             },
-            "filterable": true,
+            "filterable": false,
             "inspect": false
           },
           "thresholds": {
             "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 80
-              }
-            ]
+            "steps": []
           }
         },
         "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Time"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "short"
-              },
-              {
-                "id": "decimals",
-                "value": 2
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "instance"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "short"
-              },
-              {
-                "id": "decimals",
-                "value": 2
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "job"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "short"
-              },
-              {
-                "id": "decimals",
-                "value": 2
-              }
-            ]
-          },
           {
             "matcher": {
               "id": "byName",
@@ -779,62 +498,66 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Pool Name"
-              },
-              {
-                "id": "unit",
-                "value": "short"
-              },
-              {
-                "id": "decimals",
-                "value": 2
+                "value": "Pool"
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "pool_id"
+              "options": "application"
             },
             "properties": [
               {
                 "id": "displayName",
-                "value": "Pool ID"
-              },
-              {
-                "id": "unit",
-                "value": "none"
-              },
-              {
-                "id": "decimals",
-                "value": 2
+                "value": "Application"
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "Value #A"
+              "options": "type"
             },
             "properties": [
               {
                 "id": "displayName",
-                "value": "Compression Factor"
-              },
-              {
-                "id": "unit",
-                "value": "none"
-              },
-              {
-                "id": "decimals",
-                "value": 2
+                "value": "Replicated"
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "Value #D"
+              "options": "compression_mode"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Compression"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Used"
+              },
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value #C"
             },
             "properties": [
               {
@@ -847,7 +570,7 @@
               },
               {
                 "id": "decimals",
-                "value": 2
+                "value": 1
               },
               {
                 "id": "custom.cellOptions",
@@ -861,16 +584,16 @@
                   "mode": "absolute",
                   "steps": [
                     {
-                      "color": "rgba(245, 54, 54, 0.9)",
+                      "color": "green",
                       "value": null
                     },
                     {
-                      "color": "rgba(237, 129, 40, 0.89)",
-                      "value": 70
+                      "color": "yellow",
+                      "value": 0.7
                     },
                     {
-                      "color": "rgba(50, 172, 45, 0.97)",
-                      "value": 85
+                      "color": "red",
+                      "value": 0.85
                     }
                   ]
                 }
@@ -880,40 +603,16 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Value #B"
+              "options": "Value #D"
             },
             "properties": [
               {
                 "id": "displayName",
-                "value": "Usable Free"
+                "value": "Max Avail"
               },
               {
                 "id": "unit",
                 "value": "bytes"
-              },
-              {
-                "id": "decimals",
-                "value": 2
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Value #C"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "Compression Eligibility"
-              },
-              {
-                "id": "unit",
-                "value": "percent"
-              },
-              {
-                "id": "decimals",
-                "value": 2
               }
             ]
           },
@@ -925,15 +624,11 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Compression Savings"
+                "value": "Stored (raw)"
               },
               {
                 "id": "unit",
                 "value": "bytes"
-              },
-              {
-                "id": "decimals",
-                "value": 2
               }
             ]
           },
@@ -945,41 +640,11 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Growth (5d)"
+                "value": "Stored"
               },
               {
                 "id": "unit",
                 "value": "bytes"
-              },
-              {
-                "id": "decimals",
-                "value": 2
-              },
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "rgba(245, 54, 54, 0.9)",
-                      "value": null
-                    },
-                    {
-                      "color": "rgba(237, 129, 40, 0.89)",
-                      "value": 70
-                    },
-                    {
-                      "color": "rgba(50, 172, 45, 0.97)",
-                      "value": 85
-                    }
-                  ]
-                }
               }
             ]
           },
@@ -995,11 +660,7 @@
               },
               {
                 "id": "unit",
-                "value": "none"
-              },
-              {
-                "id": "decimals",
-                "value": 2
+                "value": "iops"
               }
             ]
           },
@@ -1016,78 +677,22 @@
               {
                 "id": "unit",
                 "value": "Bps"
-              },
-              {
-                "id": "decimals",
-                "value": 2
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "__name__"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "short"
-              },
-              {
-                "id": "decimals",
-                "value": 2
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "type"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "short"
-              },
-              {
-                "id": "decimals",
-                "value": 2
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "compression_mode"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "short"
-              },
-              {
-                "id": "decimals",
-                "value": 2
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "description"
+              "options": "Value #I"
             },
             "properties": [
               {
                 "id": "displayName",
-                "value": "Type"
+                "value": "Growth (6d)"
               },
               {
                 "id": "unit",
-                "value": "short"
-              },
-              {
-                "id": "decimals",
-                "value": 2
+                "value": "bytes"
               }
             ]
           },
@@ -1099,47 +704,11 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Stored"
+                "value": "Compression Factor"
               },
               {
                 "id": "unit",
-                "value": "bytes"
-              },
-              {
-                "id": "decimals",
-                "value": 2
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Value #I"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "short"
-              },
-              {
-                "id": "decimals",
-                "value": 2
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Value #K"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "Compression"
-              },
-              {
-                "id": "unit",
-                "value": "short"
+                "value": "none"
               },
               {
                 "id": "decimals",
@@ -1150,14 +719,14 @@
         ]
       },
       "gridPos": {
-        "h": 6,
+        "h": 10,
         "w": 24,
         "x": 0,
-        "y": 3
+        "y": 6
       },
-      "id": 10,
-      "links": [],
+      "id": 211,
       "options": {
+        "cellHeight": "sm",
         "footer": {
           "countRows": false,
           "enablePagination": false,
@@ -1167,139 +736,169 @@
           ],
           "show": false
         },
-        "frameIndex": 1,
-        "showHeader": true
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Used",
+            "desc": true
+          }
+        ]
       },
-      "pluginVersion": "10.4.0",
-      "styles": [],
       "targets": [
         {
-          "expr": "(\n  ceph_pool_compress_under_bytes{cluster=~\"$cluster|\", } /\n    ceph_pool_compress_bytes_used{cluster=~\"$cluster|\", } > 0\n) and on(pool_id) (\n  (\n    (ceph_pool_compress_under_bytes{cluster=~\"$cluster|\", } > 0) /\n      ceph_pool_stored_raw{cluster=~\"$cluster|\", }\n  ) * 100 > 0.5\n)\n",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "max by (pool_id, name, application, type, compression_mode) (ceph_pool_metadata{cluster=~\"$cluster|\"})",
+          "refId": "A",
           "format": "table",
           "instant": true,
-          "intervalFactor": 1,
-          "legendFormat": "A",
-          "refId": "A"
+          "range": false
         },
         {
-          "expr": "ceph_pool_max_avail{cluster=~\"$cluster|\", } *\n  on(pool_id) group_left(name) ceph_pool_metadata{cluster=~\"$cluster|\", }\n",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\"})",
+          "refId": "B",
           "format": "table",
           "instant": true,
-          "intervalFactor": 1,
-          "legendFormat": "B",
-          "refId": "B"
+          "range": false
         },
         {
-          "expr": "(\n  (ceph_pool_compress_under_bytes{cluster=~\"$cluster|\", } > 0) /\n    ceph_pool_stored_raw{cluster=~\"$cluster|\", }\n) * 100\n",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "max by (pool_id) (ceph_pool_percent_used{cluster=~\"$cluster|\"})",
+          "refId": "C",
           "format": "table",
           "instant": true,
-          "intervalFactor": 1,
-          "legendFormat": "C",
-          "refId": "C"
+          "range": false
         },
         {
-          "expr": "ceph_pool_percent_used{cluster=~\"$cluster|\", } *\n  on(pool_id) group_left(name) ceph_pool_metadata{cluster=~\"$cluster|\", }\n",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "max by (pool_id) (ceph_pool_max_avail{cluster=~\"$cluster|\"})",
+          "refId": "D",
           "format": "table",
           "instant": true,
-          "intervalFactor": 1,
-          "legendFormat": "D",
-          "refId": "D"
+          "range": false
         },
         {
-          "expr": "ceph_pool_compress_under_bytes{cluster=~\"$cluster|\", } -\n  ceph_pool_compress_bytes_used{cluster=~\"$cluster|\", } > 0\n",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "max by (pool_id) (ceph_pool_stored_raw{cluster=~\"$cluster|\"})",
+          "refId": "E",
           "format": "table",
           "instant": true,
-          "intervalFactor": 1,
-          "legendFormat": "E",
-          "refId": "E"
+          "range": false
         },
         {
-          "expr": "delta(ceph_pool_stored{cluster=~\"$cluster|\", }[5d])",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "max by (pool_id) (ceph_pool_stored{cluster=~\"$cluster|\"})",
+          "refId": "F",
           "format": "table",
           "instant": true,
-          "intervalFactor": 1,
-          "legendFormat": "F",
-          "refId": "F"
+          "range": false
         },
         {
-          "expr": "rate(ceph_pool_rd{cluster=~\"$cluster|\", }[$__rate_interval])\n  + rate(ceph_pool_wr{cluster=~\"$cluster|\", }[$__rate_interval])\n",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "max by (pool_id) (rate(ceph_pool_rd{cluster=~\"$cluster|\"}[$__rate_interval])) + max by (pool_id) (rate(ceph_pool_wr{cluster=~\"$cluster|\"}[$__rate_interval]))",
+          "refId": "G",
           "format": "table",
           "instant": true,
-          "intervalFactor": 1,
-          "legendFormat": "G",
-          "refId": "G"
+          "range": false
         },
         {
-          "expr": "rate(ceph_pool_rd_bytes{cluster=~\"$cluster|\", }[$__rate_interval]) +\n  rate(ceph_pool_wr_bytes{cluster=~\"$cluster|\", }[$__rate_interval])\n",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "max by (pool_id) (rate(ceph_pool_rd_bytes{cluster=~\"$cluster|\"}[$__rate_interval])) + max by (pool_id) (rate(ceph_pool_wr_bytes{cluster=~\"$cluster|\"}[$__rate_interval]))",
+          "refId": "H",
           "format": "table",
           "instant": true,
-          "intervalFactor": 1,
-          "legendFormat": "H",
-          "refId": "H"
+          "range": false
         },
         {
-          "expr": "ceph_pool_metadata{cluster=~\"$cluster|\", }",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "max by (pool_id) (ceph_pool_stored{cluster=~\"$cluster|\"}) - max by (pool_id) (ceph_pool_stored{cluster=~\"$cluster|\"} offset 6d)",
+          "refId": "I",
           "format": "table",
           "instant": true,
-          "intervalFactor": 1,
-          "legendFormat": "I",
-          "refId": "I"
+          "range": false
         },
         {
-          "expr": "ceph_pool_stored{cluster=~\"$cluster|\", } * on(pool_id) group_left ceph_pool_metadata{cluster=~\"$cluster|\", }",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "(max by (pool_id) (ceph_pool_compress_under_bytes{cluster=~\"$cluster|\"}) / max by (pool_id) (ceph_pool_compress_bytes_used{cluster=~\"$cluster|\"})) >= 1",
+          "refId": "J",
           "format": "table",
           "instant": true,
-          "intervalFactor": 1,
-          "legendFormat": "J",
-          "refId": "J"
-        },
-        {
-          "expr": "ceph_pool_metadata{compression_mode!=\"none\", cluster=~\"$cluster|\", }",
-          "format": "table",
-          "instant": true,
-          "intervalFactor": 1,
-          "legendFormat": "K",
-          "refId": "K"
-        },
-        {
-          "expr": "",
-          "format": "",
-          "intervalFactor": "",
-          "legendFormat": "L",
-          "refId": "L"
+          "range": false
         }
       ],
-      "timeFrom": null,
-      "timeShift": null,
       "title": "Pool Overview",
       "transformations": [
         {
-          "id": "merge",
-          "options": {}
-        },
-        {
-          "id": "seriesToRows",
-          "options": {}
+          "id": "joinByField",
+          "options": {
+            "byField": "pool_id",
+            "mode": "outer"
+          }
         },
         {
           "id": "organize",
           "options": {
             "excludeByName": {
               "Time": true,
-              "Value #A": true,
-              "Value #B": false,
-              "Value #C": true,
-              "Value #D": false,
-              "Value #E": true,
-              "Value #I": true,
-              "Value #K": true,
               "__name__": true,
               "cluster": true,
-              "compression_mode": true,
+              "container": true,
+              "endpoint": true,
               "instance": true,
               "job": true,
-              "pool_id": true,
-              "type": true
+              "namespace": true,
+              "pod": true,
+              "prometheus": true,
+              "service": true,
+              "Time #B": true,
+              "__name__ #B": true,
+              "Time #C": true,
+              "__name__ #C": true,
+              "Time #D": true,
+              "__name__ #D": true,
+              "Time #E": true,
+              "__name__ #E": true,
+              "Time #F": true,
+              "__name__ #F": true,
+              "Time #G": true,
+              "__name__ #G": true,
+              "Time #H": true,
+              "__name__ #H": true,
+              "Time #I": true,
+              "__name__ #I": true,
+              "Time #J": true,
+              "__name__ #J": true,
+              "pool_id": true
             },
             "includeByName": {},
             "indexByName": {},
@@ -1310,8 +909,10 @@
       "type": "table"
     },
     {
-      "datasource": "thanos",
-      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1320,24 +921,25 @@
           "custom": {
             "axisCenteredZero": false,
             "axisColorMode": "text",
-            "axisLabel": "IOPS",
+            "axisLabel": "",
             "axisPlacement": "auto",
             "barAlignment": 0,
             "drawStyle": "line",
-            "fillOpacity": 8,
+            "fillOpacity": 10,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
               "tooltip": false,
               "viz": false
             },
-            "lineInterpolation": "linear",
+            "insertNulls": false,
+            "lineInterpolation": "smooth",
             "lineWidth": 1,
-            "pointSize": 0,
+            "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "",
+            "showPoints": "never",
             "spanNulls": true,
             "stacking": {
               "group": "A",
@@ -1351,7 +953,8 @@
             "mode": "absolute",
             "steps": []
           },
-          "unit": "short"
+          "unit": "iops",
+          "min": 0
         },
         "overrides": []
       },
@@ -1359,45 +962,43 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 9
+        "y": 16
       },
-      "id": 11,
+      "id": 212,
       "options": {
         "legend": {
-          "calcs": [],
+          "calcs": [
+            "lastNotNull"
+          ],
           "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
-          "sort": "none"
+          "sort": "desc"
         }
       },
-      "pluginVersion": "9.1.3",
-      "seriesOverrides": [],
       "targets": [
         {
-          "expr": "topk($topk,\n  round(\n    (\n      rate(ceph_pool_rd{cluster=~\"$cluster|\", }[$__rate_interval]) +\n      rate(ceph_pool_wr{cluster=~\"$cluster|\", }[$__rate_interval])\n    ), 1\n  ) * on(pool_id) group_left(instance,name) ceph_pool_metadata{cluster=~\"$cluster|\", }\n)\n",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "topk($topk, (max by (pool_id) (rate(ceph_pool_rd{cluster=~\"$cluster|\"}[$__rate_interval])) + max by (pool_id) (rate(ceph_pool_wr{cluster=~\"$cluster|\"}[$__rate_interval]))) * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{cluster=~\"$cluster|\"}))",
+          "refId": "A",
           "format": "time_series",
-          "intervalFactor": 1,
-          "legendFormat": "{{name}}",
-          "refId": "A"
-        },
-        {
-          "expr": "topk($topk,\n  rate(ceph_pool_wr{cluster=~\"$cluster|\", }[$__rate_interval]) +\n  on(pool_id) group_left(instance,name) ceph_pool_metadata{cluster=~\"$cluster|\", }\n)\n",
-          "format": "time_series",
-          "intervalFactor": 1,
-          "legendFormat": "{{name}} - write",
-          "refId": "B"
+          "legendFormat": "{{name}}"
         }
       ],
       "title": "Top $topk Client IOPS by Pool",
       "type": "timeseries"
     },
     {
-      "datasource": "thanos",
-      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1406,24 +1007,25 @@
           "custom": {
             "axisCenteredZero": false,
             "axisColorMode": "text",
-            "axisLabel": "Throughput",
+            "axisLabel": "",
             "axisPlacement": "auto",
             "barAlignment": 0,
             "drawStyle": "line",
-            "fillOpacity": 8,
+            "fillOpacity": 10,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
               "tooltip": false,
               "viz": false
             },
-            "lineInterpolation": "linear",
+            "insertNulls": false,
+            "lineInterpolation": "smooth",
             "lineWidth": 1,
-            "pointSize": 0,
+            "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "",
+            "showPoints": "never",
             "spanNulls": true,
             "stacking": {
               "group": "A",
@@ -1437,7 +1039,8 @@
             "mode": "absolute",
             "steps": []
           },
-          "unit": "Bps"
+          "unit": "Bps",
+          "min": 0
         },
         "overrides": []
       },
@@ -1445,38 +1048,43 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 9
+        "y": 16
       },
-      "id": 12,
+      "id": 213,
       "options": {
         "legend": {
-          "calcs": [],
+          "calcs": [
+            "lastNotNull"
+          ],
           "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
-          "sort": "none"
+          "sort": "desc"
         }
       },
-      "pluginVersion": "9.1.3",
-      "seriesOverrides": [],
       "targets": [
         {
-          "expr": "topk($topk,\n  (\n    rate(ceph_pool_rd_bytes{cluster=~\"$cluster|\", }[$__rate_interval]) +\n    rate(ceph_pool_wr_bytes{cluster=~\"$cluster|\", }[$__rate_interval])\n  ) * on(pool_id) group_left(instance, name) ceph_pool_metadata{cluster=~\"$cluster|\", }\n)\n",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "topk($topk, (max by (pool_id) (rate(ceph_pool_rd_bytes{cluster=~\"$cluster|\"}[$__rate_interval])) + max by (pool_id) (rate(ceph_pool_wr_bytes{cluster=~\"$cluster|\"}[$__rate_interval]))) * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{cluster=~\"$cluster|\"}))",
+          "refId": "A",
           "format": "time_series",
-          "intervalFactor": 1,
-          "legendFormat": "{{name}}",
-          "refId": "A"
+          "legendFormat": "{{name}}"
         }
       ],
       "title": "Top $topk Client Bandwidth by Pool",
       "type": "timeseries"
     },
     {
-      "datasource": "thanos",
-      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "thanos"
+      },
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1485,24 +1093,25 @@
           "custom": {
             "axisCenteredZero": false,
             "axisColorMode": "text",
-            "axisLabel": "Capacity Used",
+            "axisLabel": "",
             "axisPlacement": "auto",
             "barAlignment": 0,
             "drawStyle": "line",
-            "fillOpacity": 8,
+            "fillOpacity": 10,
             "gradientMode": "none",
             "hideFrom": {
               "legend": false,
               "tooltip": false,
               "viz": false
             },
-            "lineInterpolation": "linear",
+            "insertNulls": false,
+            "lineInterpolation": "smooth",
             "lineWidth": 1,
-            "pointSize": 0,
+            "pointSize": 5,
             "scaleDistribution": {
               "type": "linear"
             },
-            "showPoints": "",
+            "showPoints": "never",
             "spanNulls": true,
             "stacking": {
               "group": "A",
@@ -1516,48 +1125,51 @@
             "mode": "absolute",
             "steps": []
           },
-          "unit": "bytes"
+          "unit": "bytes",
+          "min": 0
         },
         "overrides": []
       },
       "gridPos": {
-        "h": 7,
+        "h": 8,
         "w": 24,
         "x": 0,
-        "y": 17
+        "y": 24
       },
-      "id": 13,
+      "id": 214,
       "options": {
         "legend": {
-          "calcs": [],
+          "calcs": [
+            "lastNotNull"
+          ],
           "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
         },
         "tooltip": {
           "mode": "multi",
-          "sort": "none"
+          "sort": "desc"
         }
       },
-      "pluginVersion": "9.1.3",
-      "seriesOverrides": [],
       "targets": [
         {
-          "expr": "ceph_pool_bytes_used{cluster=~\"$cluster|\", } * on(pool_id) group_right ceph_pool_metadata{cluster=~\"$cluster|\", }",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "expr": "max by (pool_id) (ceph_pool_bytes_used{cluster=~\"$cluster|\"}) * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{cluster=~\"$cluster|\"})",
+          "refId": "A",
           "format": "time_series",
-          "intervalFactor": 1,
-          "legendFormat": "{{name}}",
-          "refId": "A"
+          "legendFormat": "{{name}}"
         }
       ],
       "title": "Pool Capacity Usage (RAW)",
-      "type": "timeseries"
+      "type": "timeseries",
+      "description": "Raw bytes used per pool. The metadata side of the join is reduced to one series per pool_id."
     }
   ],
   "refresh": "30s",
-  "rows": [],
-  "schemaVersion": 22,
-  "style": "dark",
+  "schemaVersion": 39,
   "tags": [
     "ceph-mixin",
     "overview"
@@ -1565,28 +1177,31 @@
   "templating": {
     "list": [
       {
-        "allValue": null,
         "current": {},
-        "datasource": "thanos",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "thanos"
+        },
+        "definition": "label_values(ceph_health_status, cluster)",
         "hide": 0,
         "includeAll": false,
-        "label": "cluster",
+        "label": "Cluster",
         "multi": false,
         "name": "cluster",
         "options": [],
-        "query": "label_values(ceph_health_status, cluster)",
+        "query": {
+          "query": "label_values(ceph_health_status, cluster)",
+          "refId": "StandardVariableQuery"
+        },
         "refresh": 1,
-        "regex": "(.*)",
+        "regex": "",
+        "skipUrlSync": false,
         "sort": 1,
-        "tagValuesQuery": "",
-        "tags": [],
-        "tagsQuery": "",
-        "type": "query",
-        "useTags": false
+        "type": "query"
       },
       {
-        "allValue": null,
         "current": {
+          "selected": true,
           "text": "15",
           "value": "15"
         },
@@ -1597,47 +1212,36 @@
         "name": "topk",
         "options": [
           {
+            "selected": false,
+            "text": "5",
+            "value": "5"
+          },
+          {
+            "selected": true,
             "text": "15",
             "value": "15"
+          },
+          {
+            "selected": false,
+            "text": "30",
+            "value": "30"
           }
         ],
-        "query": "15",
+        "query": "5,15,30",
         "refresh": 0,
+        "skipUrlSync": false,
         "type": "custom"
       }
     ]
   },
   "time": {
-    "from": "now-1h",
+    "from": "now-6h",
     "to": "now"
   },
-  "timepicker": {
-    "refresh_intervals": [
-      "5s",
-      "10s",
-      "30s",
-      "1m",
-      "5m",
-      "15m",
-      "30m",
-      "1h",
-      "2h",
-      "1d"
-    ],
-    "time_options": [
-      "5m",
-      "15m",
-      "1h",
-      "6h",
-      "12h",
-      "24h",
-      "2d",
-      "7d",
-      "30d"
-    ]
-  },
-  "timezone": "",
+  "timepicker": {},
+  "timezone": "browser",
   "title": "Ceph Pools - Overview",
   "uid": "z99hzWtmk",
-  "version": 0
+  "version": 1,
+  "weekStart": ""
 }
