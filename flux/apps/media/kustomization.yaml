@@ -2,8 +2,9 @@
 # Seerr and qBittorrent.
 #
 # They share the `media` namespace because the ReadWriteMany media PVC can only
-# be mounted by pods in one namespace. The namespace is privileged for gluetun
-# (NET_ADMIN + /dev/net/tun); see flux/infrastructure/namespaces.yaml.
+# be mounted by pods in one namespace. The namespace is privileged for the
+# optional gluetun VPN variant (NET_ADMIN + /dev/net/tun); see
+# flux/infrastructure/namespaces.yaml.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: media
@@ -19,6 +20,8 @@ resources:
   - flaresolverr.yaml
   - ytdl-sub.yaml
   - ytdl-sub-config.yaml
+  # qBittorrent direct mode (no VPN) for throughput testing. The WireGuard
+  # variant is kept in qbittorrent-vpn.yaml; swap the two files to roll back.
   - qbittorrent.yaml
   - qbittorrent-resume-cronjob.yaml
   - authentik-outpost.yaml

@@ -1,16 +1,17 @@
-# qBittorrent with a gluetun WireGuard sidecar. Both containers share the pod
-# network namespace, so gluetun's firewall is the kill switch for all torrent
-# traffic and qBittorrent's Web UI is reached through the same pod IP.
+# qBittorrent in direct mode (no VPN), for testing whether the Windscribe
+# tunnel is the throughput bottleneck.
 #
-# The WireGuard configuration is a hand-created Secret (not in Git):
+# The WireGuard variant is preserved in qbittorrent-vpn.yaml. Roll back by
+# replacing this file with qbittorrent-vpn.yaml in kustomization.yaml; the
+# MetalLB Service below is pruned with this file, so the VIP is released.
 #
-#   kubectl -n media create secret generic qbittorrent-wireguard \
-#     --from-file=wg0.conf=./Windscribe-Oslo-Rakfisk-WG.conf
+# The torrent port is fixed at 61775 and exposed on the MetalLB VIP
+# 192.168.6.97 (TCP and UDP). Forward the same port on the UniFi WAN:
 #
-# The supplied file's IPv6 address is removed in the runbook because the cluster
-# and pod network are IPv4-only. The custom provider also requires the Endpoint
-# line to contain an IPv4 address, so the Secret uses the resolved Windscribe
-# address instead of the hostname; see README.md.
+#   WAN TCP/UDP 61775 -> 192.168.6.97:61775
+#
+# The Web UI remains on the ClusterIP Service and is published by Traefik at
+# https://torrent.glem.men.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -72,82 +73,33 @@ spec:
           volumeMounts:
             - name: media
               mountPath: /data
-        # Native sidecar: gluetun starts before qBittorrent and stays running.
-        # The readiness probe gates the main container until the tunnel is up.
-        - name: gluetun
-          image: qmcgaw/gluetun:v3.41.3
+        # qBittorrent persists the libtorrent interface in qBittorrent.conf.
+        # The VPN variant binds it to tun0; clear both keys here so direct mode
+        # listens on 0.0.0.0:61775 instead of a tunnel that no longer exists.
+        - name: network-mode
+          image: busybox:1.38.0
           imagePullPolicy: IfNotPresent
-          restartPolicy: Always
-          env:
-            - name: VPN_SERVICE_PROVIDER
-              value: custom
-            - name: VPN_TYPE
-              value: wireguard
-            - name: TZ
-              value: Europe/Oslo
-            - name: LOG_LEVEL
-              value: info
-            - name: FIREWALL
-              value: "on"
-            # 8080 is the qBittorrent Web UI. 9999 must also be open or
-            # gluetun's firewall drops the kubelet probes to its health server,
-            # the startup probe kills the tunnel, and the pod never starts.
-            - name: FIREWALL_INPUT_PORTS
-              value: "8080,9999"
-            - name: FIREWALL_OUTBOUND_SUBNETS
-              value: 10.42.0.0/16,10.43.0.0/16,192.168.6.0/24
-            - name: HEALTH_SERVER_ADDRESS
-              value: ":9999"
+          command:
+            - sh
+            - -c
+            - |
+              conf=/config/qBittorrent/qBittorrent.conf
+              if [ -f "$conf" ]; then
+                sed -i \
+                  -e 's/^Session\\Interface=.*/Session\\Interface=/' \
+                  -e 's/^Session\\InterfaceName=.*/Session\\InterfaceName=/' \
+                  "$conf"
+              fi
           securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
             capabilities:
-              add: ["NET_ADMIN"]
-          ports:
-            - name: health
-              containerPort: 9999
+              drop: ["ALL"]
           volumeMounts:
-            - name: wireguard
-              mountPath: /gluetun/wireguard/wg0.conf
-              subPath: wg0.conf
-              readOnly: true
-            - name: tun
-              mountPath: /dev/net/tun
-          lifecycle:
-            postStart:
-              exec:
-                command:
-                  [
-                    "/bin/sh",
-                    "-c",
-                    "(ip rule del table 51820; ip -6 rule del table 51820) || true",
-                  ]
-          startupProbe:
-            httpGet:
-              path: /
-              port: health
-            periodSeconds: 5
-            failureThreshold: 60
-          readinessProbe:
-            httpGet:
-              path: /
-              port: health
-            periodSeconds: 10
-            failureThreshold: 3
-          livenessProbe:
-            httpGet:
-              path: /
-              port: health
-            initialDelaySeconds: 60
-            periodSeconds: 30
-            failureThreshold: 6
-          resources:
-            requests:
-              cpu: 50m
-              memory: 64Mi
-            # 256Mi is not enough while gluetun downloads its blocklists: it
-            # gets OOM-killed (exit 137), which leaves the ip rules behind and
-            # trips the "adding IPv4/IPv6 rule ... file exists" restart loop.
-            limits:
-              memory: 512Mi
+            - name: config
+              mountPath: /config
       containers:
         - name: qbittorrent
           # Do not bump to a libtorrent 2.1.x build yet: qBittorrent 5.3.0 with
@@ -167,10 +119,16 @@ spec:
             - name: WEBUI_PORT
               value: "8080"
             - name: TORRENTING_PORT
-              value: "6881"
+              value: "61775"
           ports:
             - name: webui
               containerPort: 8080
+            - name: torrent-tcp
+              containerPort: 61775
+              protocol: TCP
+            - name: torrent-udp
+              containerPort: 61775
+              protocol: UDP
           volumeMounts:
             - name: config
               mountPath: /config
@@ -201,14 +159,6 @@ spec:
         - name: media
           persistentVolumeClaim:
             claimName: media-data-ceph
-        - name: wireguard
-          secret:
-            secretName: qbittorrent-wireguard
-            defaultMode: 0400
-        - name: tun
-          hostPath:
-            path: /dev/net/tun
-            type: CharDevice
 ---
 apiVersion: v1
 kind: Service
@@ -227,3 +177,32 @@ spec:
     - name: http
       port: 8080
       targetPort: webui
+---
+# Dedicated MetalLB VIP for the fixed torrent port. externalTrafficPolicy:
+# Local keeps the peer source address and makes the VIP land only on the node
+# that runs qBittorrent.
+apiVersion: v1
+kind: Service
+metadata:
+  name: qbittorrent-torrent
+  labels:
+    app.kubernetes.io/name: qbittorrent
+    app.kubernetes.io/instance: qbittorrent
+    app.kubernetes.io/part-of: media
+  annotations:
+    metallb.io/loadBalancerIPs: "192.168.6.97"
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector:
+    app.kubernetes.io/name: qbittorrent
+    app.kubernetes.io/instance: qbittorrent
+  ports:
+    - name: torrent-tcp
+      port: 61775
+      targetPort: torrent-tcp
+      protocol: TCP
+    - name: torrent-udp
+      port: 61775
+      targetPort: torrent-udp
+      protocol: UDP

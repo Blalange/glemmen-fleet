@@ -36,7 +36,7 @@ Everything secret is created by hand and never committed:
 
 | Secret | Purpose |
 |---|---|
-| `qbittorrent-wireguard` | Windscribe `wg0.conf` with an IPv4 endpoint |
+| `qbittorrent-wireguard` | Windscribe `wg0.conf` with an IPv4 endpoint (VPN variant only) |
 | `qbittorrent-webui` | qBittorrent break-glass username/password (keys `username`, `password`) |
 | `jellyfin-admin` | Jellyfin local administrator (keys `username`, `password`) |
 | `authentik-outpost` | Authentik outpost token (key `token`) |
@@ -281,9 +281,42 @@ volume as uid 1000, and keeps only cron state, logs and the LinuxServer
 defaults on the `ytdl-sub-config-ceph` volume. `/tmp` is an emptyDir for
 ytdl-sub's file locks.
 
+## qBittorrent network modes
+
+`qbittorrent.yaml` currently runs **direct mode**: the gluetun sidecar is
+removed, so BitTorrent traffic uses the node's normal WAN path. This is a
+throughput test to find out whether the Windscribe tunnel is the bottleneck.
+
+The torrent port is fixed at **61775** and exposed on the dedicated MetalLB VIP
+**192.168.6.97** (`qbittorrent-torrent`, TCP and UDP). Add these UniFi port
+forwards:
+
+| WAN port | Forward to |
+|---|---|
+| TCP 61775 | 192.168.6.97:61775 |
+| UDP 61775 | 192.168.6.97:61775 |
+
+The Web UI stays on the `qbittorrent` ClusterIP Service (8080) and is published
+by Traefik at <https://torrent.glem.men>; it is not on the torrent VIP.
+
+The WireGuard deployment is preserved in `qbittorrent-vpn.yaml`. To restore the
+VPN, swap the resource in `kustomization.yaml`:
+
+```diff
+-  - qbittorrent.yaml
++  - qbittorrent-vpn.yaml
+```
+
+Both files run a small `network-mode` init container that sets
+`Session\Interface` / `Session\InterfaceName` in `qBittorrent.conf` (empty for
+direct mode, `tun0` for VPN mode), so switching modes does not require editing
+the config PVC. The LoadBalancer Service lives in `qbittorrent.yaml`, so the
+`.97` VIP is released when the VPN variant is selected.
+
 ## WireGuard
 
-The WireGuard configuration is never committed. Create the Secret from the
+The WireGuard Secret is only needed by `qbittorrent-vpn.yaml`; it is unused in
+direct mode. The configuration is never committed. Create the Secret from the
 Windscribe profile. Remove the IPv6 `Address` and `::/0` allowed IP first if
 the profile contains them; the cluster and pod network are IPv4-only. Keep the
 private key, peer public key, preshared key, endpoint and IPv4 address.
@@ -483,6 +516,13 @@ kubectl -n media logs -f job/resume-now
 - `media-data-ceph` Pending: check `kubectl -n rook-ceph get cephcluster` and
   the CephFS CSI controller/node pods. The media Kustomization waits for the
   claim.
+- `qbittorrent-torrent` has no external IP or `.97` does not answer: check
+  `kubectl -n media get svc qbittorrent-torrent` and MetalLB. The service uses
+  `externalTrafficPolicy: Local`, so the VIP follows the qBittorrent pod's node.
+- qBittorrent is not connectable in direct mode: confirm UniFi forwards **both**
+  TCP and UDP 61775 to `192.168.6.97`, and that qBittorrent's listen port is
+  61775. The `network-mode` init container should leave `Session\Interface`
+  empty.
 - gluetun restarting: check its log for `/dev/net/tun`, endpoint DNS or
   WireGuard handshake errors. The `media` namespace is privileged, so
   `privileged: true` is a valid fallback.

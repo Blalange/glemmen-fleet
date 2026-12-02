@@ -9,7 +9,7 @@
 #   - node-feature-discovery: nfd-worker mounts host paths (/sys, /proc, /lib)
 #   - colibri:         the hf-fuse sidecar needs a privileged FUSE mount
 #   - pxe:             the proxyDHCP/TFTP pod needs hostNetwork + NET_ADMIN
-#   - media:           gluetun needs NET_ADMIN and /dev/net/tun for WireGuard
+#   - media:           the optional qbittorrent-vpn variant needs NET_ADMIN and /dev/net/tun
 #   - gpu-operator:    the toolkit/device-plugin/DCGM exporter pods are privileged
 # All other namespaces (and anything added later) stay on the baseline default.
 apiVersion: v1
