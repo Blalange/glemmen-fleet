@@ -297,6 +297,10 @@ cephFileSystems:
           size: 2
           requireSafeReplicaSize: true
         deviceClass: nvme
+        # Rook only rewrites an existing pool's CRUSH rule when this is set.
+        # Without it, changing deviceClass updates the CR but leaves the pool
+        # on its original default~cmr rule.
+        enableCrushUpdates: true
         parameters:
           min_size: "1"
           pg_num_min: "32"
