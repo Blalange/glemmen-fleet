@@ -296,7 +296,7 @@ cephFileSystems:
         replicated:
           size: 2
           requireSafeReplicaSize: true
-        deviceClass: cmr
+        deviceClass: nvme
         parameters:
           min_size: "1"
           pg_num_min: "32"
