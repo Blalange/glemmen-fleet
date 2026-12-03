@@ -146,6 +146,9 @@ cephClusterSpec:
           - name: /dev/disk/by-id/wwn-0x6b8ca3a0f77e3f003291bfffae92d1d5
             config:
               deviceClass: cmr
+          - name: /dev/disk/by-id/wwn-0x6b8ca3a0f77e3f0032a450cef8a31781
+            config:
+              deviceClass: cmr
       - name: glemmen130
         devices:
           - name: /dev/disk/by-id/wwn-0x5000c500f266aba4
