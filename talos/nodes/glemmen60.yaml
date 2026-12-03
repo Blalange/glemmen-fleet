@@ -2,7 +2,7 @@
 #   sda 600 GB  - ServeRAID/PERC virtual disk, system disk (wiped by the
 #                 installer; matched by WWID - a size-based selector also
 #                 matches loop devices and the install media!)
-#   sdb 8.0 TB  - data disk, unmounted and available for reuse
+#   sdb-sdg     - six 2.0 TB PERC RAID0 virtual disks, used as Ceph CMR OSDs
 #
 # Networking: single onboard Broadcom LOM (BCM5716, Dell/Quanta board) named
 # eno1 (altname enp3s0f0, confirmed from live media). The cable goes to USW Pro

@@ -47,7 +47,7 @@ The 1xx nodes are Dell PowerEdge R250 servers:
 
 - 2 × AMD Opteron 4386
 - 110 GB RAM
-- 599 GB system disk + 8 TB data disk
+- 599 GB system disk + 6 × 2 TB data disks
 
 The Dell iDRACs are scraped over Redfish by `idrac-exporter`
 (`flux/monitoring/idrac-exporter/`). The `BMC` and `BMC overview` dashboards in
@@ -110,7 +110,7 @@ unmounted:
 | 180 | nvme0n1 | sda: CMR Ceph OSD; NVMe: raw Ceph OSD (`nvme`) |
 | 250 | 250 GB NVMe | 100 GiB EPHEMERAL + 140 GiB raw Ceph OSD (`nvme`) |
 | 80 | sda | sdb/sdc: unmounted |
-| 60 | sda | sdb: unmounted |
+| 60 | sda | sdb–sdg: 6 × 2 TB CMR Ceph OSDs (`cmr`) |
 
 Ceph volume snapshots and off-cluster backups are not configured. The media
 library is re-downloadable; Thanos and Loki protect their data with RF2 in the

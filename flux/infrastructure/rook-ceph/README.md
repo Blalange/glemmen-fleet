@@ -27,8 +27,8 @@ cluster.
   caches and Loki's local WAL/cache were recreated empty on `fast-rbd`; their
   durable data lives in the `thanos` and `loki` buckets in the fast RGW.
 - YugabyteDB runs on `nvme-rbd`.
-- Twelve OSDs are up and in: two CMR on glemmen130; one CMR each on
-  glemmen150/160/170/180; and one raw NVMe partition each on
+- Eighteen OSDs are up and in: six CMR on glemmen60, two CMR on glemmen130,
+  one CMR each on glemmen150/160/170/180, and one raw NVMe partition each on
   glemmen130/150/160/170/180/250.
 - The cluster is rebalancing after the last OSD additions. `ceph -s` shows
   `active+remapped`/`backfilling` PGs until recovery finishes.
@@ -93,7 +93,6 @@ These disks are unmounted and not part of Ceph:
 
 | Node | Disks |
 |---|---|
-| glemmen60 | sdb 8 TB |
 | glemmen80 | sdb, sdc 1 TB |
 | glemmen130 | sdc 1 TB SMR |
 | glemmen150 | sdb 2 TB SMR |

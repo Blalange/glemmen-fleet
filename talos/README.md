@@ -159,7 +159,7 @@ KUBECONFIG=talos/generated/kubeconfig kubectl get nodes
 ## Storage layout
 
 Ceph consumes raw block devices; the former Talos user volumes are gone.
-The CMR OSDs are the whole disks on glemmen130/150/160/170/180. The NVMe OSDs
+The CMR OSDs are the whole disks on glemmen60 and glemmen130/150/160/170/180. The NVMe OSDs
 are the `r-nvme-osd` partitions created by `RawVolumeConfig` on every
 control-plane node and glemmen250; `EPHEMERAL` is capped at 100 GiB to leave
 room.
