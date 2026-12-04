@@ -316,7 +316,11 @@ cephFileSystems:
           deviceClass: cmr
           parameters:
             min_size: "1"
-            pg_num_min: "32"
+            # The CephFS data pool holds ~8.3 TiB. At 128 PGs each PG is
+            # roughly 66 GiB, which is too coarse for the balancer to use the
+            # glemmen60 headroom. Keep the autoscaler in charge of pg_num, but
+            # raise its floor to 512 PGs (~16 GiB/PG).
+            pg_num_min: "512"
         - name: nvme
           failureDomain: host
           replicated:
@@ -372,7 +376,9 @@ cephObjectStores:
         deviceClass: cmr
         parameters:
           min_size: "1"
-          pg_num_min: "32"
+          # The fast RGW data pool holds ~1 TiB. Raise its floor to 128 PGs
+          # (~8 GiB/PG) so the balancer gets finer placement granularity.
+          pg_num_min: "128"
       preservePoolsOnDelete: true
       gateway:
         port: 80

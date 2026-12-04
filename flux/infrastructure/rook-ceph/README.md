@@ -49,6 +49,16 @@ cluster.
 - The toolbox is enabled:
   `kubectl -n rook-ceph exec -it deploy/rook-ceph-tools -- ceph status`.
 
+## PG sizing
+
+The `cephfs-fast` data pool and the fast RGW data pool use `pg_num_min` floors
+of 512 and 128 PGs respectively. The PG autoscaler still owns the actual
+`pg_num`/`pgp_num`; the floors keep the placement granularity near 16 GiB per
+CephFS PG and 8 GiB per RGW PG, so the upmap balancer can use the glemmen60
+headroom instead of moving 66 GiB at a time. Do not set `pg_num`/`pgp_num`
+directly in the Rook CRs: Rook re-applies pool parameters on every reconcile
+and would fight the autoscaler.
+
 ## NVMe layout
 
 Every control-plane node and glemmen250 keeps a 100 GiB `EPHEMERAL` partition
