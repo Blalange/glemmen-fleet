@@ -314,6 +314,10 @@ cephFileSystems:
             size: 2
             requireSafeReplicaSize: true
           deviceClass: cmr
+          # Rook only rewrites an existing pool's CRUSH rule when this is set.
+          # Without it, changing failureDomain updates the CR but leaves the
+          # pool on its original host-level rule.
+          enableCrushUpdates: true
           parameters:
             min_size: "1"
             # The CephFS data pool holds ~8.3 TiB. At 128 PGs each PG is
