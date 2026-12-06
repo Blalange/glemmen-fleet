@@ -309,7 +309,7 @@ cephFileSystems:
           pg_num_min: "32"
       dataPools:
         - name: fast
-          failureDomain: host
+          failureDomain: osd
           replicated:
             size: 2
             requireSafeReplicaSize: true
