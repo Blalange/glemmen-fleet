@@ -17,4 +17,4 @@ spec:
   storageClassName: fast-fs
   resources:
     requests:
-      storage: 9000Gi
+      storage: 10000Gi
