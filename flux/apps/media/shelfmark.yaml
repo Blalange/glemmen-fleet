@@ -1,0 +1,191 @@
+# Shelfmark: book search and request UI. Completed downloads are written to
+# Calibre-Web Automated's ingest folder on the shared media volume; CWA imports
+# them into /data/books/calibre.
+#
+# The media CephFS volume is mounted at /data so Shelfmark sees qBittorrent's
+# paths exactly as qBittorrent reports them (/data/downloads). Books are copied,
+# not hardlinked: CWA rewrites files during import and Shelfmark must not touch
+# files that are still seeding.
+#
+# Authentication is native OIDC against Authentik. The client ID and secret
+# come from the hand-created `shelfmark-oidc` Secret; see README.md. With
+# DISABLE_LOCAL_AUTH=true there is no local break-glass login, so the OIDC
+# provider and Secret must exist before the first start. The first user in the
+# `media-admins` group becomes the Shelfmark administrator.
+#
+# Gunicorn only trusts X-Forwarded-Proto from FORWARDED_ALLOW_IPS. Traefik is
+# the only ingress in front of the pod, so trust it explicitly; without this the
+# OIDC redirect URI is built as http:// and does not match Authentik.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shelfmark
+  labels:
+    app.kubernetes.io/name: shelfmark
+    app.kubernetes.io/instance: shelfmark
+    app.kubernetes.io/part-of: media
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  progressDeadlineSeconds: 3600
+  # The config volume is ReadWriteOnce, and Shelfmark keeps its SQLite state
+  # and download coordinator there.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: shelfmark
+      app.kubernetes.io/instance: shelfmark
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: shelfmark
+        app.kubernetes.io/instance: shelfmark
+        app.kubernetes.io/part-of: media
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: shelfmark
+          image: ghcr.io/calibrain/shelfmark:v1.8.0
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: TZ
+              value: Europe/Oslo
+            - name: FLASK_PORT
+              value: "8084"
+            - name: CONFIG_DIR
+              value: /config
+            - name: INGEST_DIR
+              value: /data/books/ingest
+            - name: TMP_DIR
+              value: /tmp/shelfmark
+            # Container logs are enough; do not write /var/log/shelfmark.
+            - name: ENABLE_LOGGING
+              value: "false"
+            # CWA ingest wants one file per book, not a second folder tree.
+            - name: FILE_ORGANIZATION
+              value: rename
+            # Never hardlink into an ingest folder; CWA modifies imported files.
+            - name: HARDLINK_TORRENTS
+              value: "false"
+            - name: SESSION_COOKIE_SECURE
+              value: "true"
+            - name: FORWARDED_ALLOW_IPS
+              value: "*"
+            - name: AUTH_METHOD
+              value: oidc
+            - name: DISABLE_LOCAL_AUTH
+              value: "true"
+            - name: OIDC_DISCOVERY_URL
+              value: https://auth.blalange.org/application/o/shelfmark/.well-known/openid-configuration
+            - name: OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: shelfmark-oidc
+                  key: client-id
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: shelfmark-oidc
+                  key: client-secret
+            - name: OIDC_ADMIN_GROUP
+              value: media-admins
+            - name: OIDC_AUTO_PROVISION
+              value: "true"
+            - name: OIDC_USE_ADMIN_GROUP
+              value: "true"
+            - name: OIDC_BUTTON_LABEL
+              value: Authentik
+            - name: CALIBRE_WEB_URL
+              value: https://calibre.glem.men
+            - name: LIBRARY_CHECK_CALIBRE_ENABLED
+              value: "true"
+            - name: CALIBRE_LIBRARY_DB_PATH
+              value: /data/books/calibre/metadata.db
+            - name: SEARCH_MODE
+              value: universal
+          ports:
+            - name: http
+              containerPort: 8084
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: media
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+            - name: shm
+              mountPath: /dev/shm
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 180
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            # The standard image runs Chromium for Direct Download; upstream
+            # recommends 2 GiB available to the container.
+            limits:
+              memory: 3Gi
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: shelfmark-config-ceph
+        - name: media
+          persistentVolumeClaim:
+            claimName: media-data-ceph
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shelfmark
+  labels:
+    app.kubernetes.io/name: shelfmark
+    app.kubernetes.io/instance: shelfmark
+    app.kubernetes.io/part-of: media
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: shelfmark
+    app.kubernetes.io/instance: shelfmark
+  ports:
+    - name: http
+      port: 8084
+      targetPort: http

@@ -1,14 +1,16 @@
 # Media stack
 
-Jellyfin, Sonarr, Radarr, Prowlarr, Profilarr, ytdl-sub, Seerr and
-qBittorrent run in the `media` namespace. They share one CephFS-backed
-`ReadWriteMany` volume at `/data`:
+Jellyfin, Sonarr, Radarr, Prowlarr, Profilarr, ytdl-sub, Seerr,
+Calibre-Web Automated, Shelfmark and qBittorrent run in the `media` namespace.
+They share one CephFS-backed `ReadWriteMany` volume at `/data`:
 
 ```
 /data/downloads              qBittorrent downloads (incomplete/ below it)
 /data/media/movies           Radarr root folder
 /data/media/tv               Sonarr root folder
 /data/ytdl-sub               ytdl-sub NRK library (Season NN + sidecars)
+/data/books/calibre          Calibre-Web library (metadata.db + Author/Title)
+/data/books/ingest           Calibre-Web ingest; Shelfmark writes here
 ```
 
 ytdl-sub mounts the same claim at `/media`, so its paths are
@@ -22,6 +24,8 @@ CephFS. The *arr apps can keep "Use Hardlinks instead of Copy" enabled.
 | App | URL | Auth |
 |---|---|---|
 | Jellyfin | https://jellyfin.glem.men | Native OIDC (SSO-Auth plugin) |
+| Calibre-Web | https://calibre.glem.men | Native OIDC (Authentik) |
+| Shelfmark | https://shelfmark.glem.men | Native OIDC (Authentik) |
 | Sonarr | https://sonarr.glem.men | Authentik proxy, app auth `External` |
 | Radarr | https://radarr.glem.men | Authentik proxy, app auth `External` |
 | Prowlarr | https://prowlarr.glem.men | Authentik proxy, app auth `External` |
@@ -39,11 +43,16 @@ Everything secret is created by hand and never committed:
 | `qbittorrent-wireguard` | Windscribe `wg0.conf` with an IPv4 endpoint (VPN variant only) |
 | `qbittorrent-webui` | qBittorrent break-glass username/password (keys `username`, `password`) |
 | `jellyfin-admin` | Jellyfin local administrator (keys `username`, `password`) |
+| `shelfmark-oidc` | Authentik OIDC client for Shelfmark (keys `client-id`, `client-secret`) |
+| `calibre-web-oidc` | Authentik OIDC client for Calibre-Web (keys `client-id`, `client-secret`) |
 | `authentik-outpost` | Authentik outpost token (key `token`) |
 
 The local admin passwords are only for break-glass access; normal Jellyfin and
 qBittorrent access goes through Authentik. Read them with `kubectl -n media get
-secret <name> -o jsonpath=...` when needed.
+secret <name> -o jsonpath=...` when needed. Calibre-Web does not read a
+Kubernetes Secret for OIDC: the `calibre-web-oidc` Secret is a hand-created copy
+of the Authentik client credentials for the UI setup and recovery, and CWA
+stores the values in `/config/app.db`.
 
 ytdl-sub needs no Secret: the NRK subscriptions are public and live in the
 `ytdl-sub-config` ConfigMap.
@@ -59,6 +68,15 @@ config volumes:
 - Profilarr: `/config/data/profilarr.db`, with cloned profile repositories
   under `/config/data/databases`
 - qBittorrent: its own settings database under `/config`
+- Calibre-Web: `/config/app.db` for settings and users; the Calibre catalogue
+  itself is `/data/books/calibre/metadata.db` on CephFS
+- Shelfmark: its own SQLite database and cover cache under `/config`
+
+Calibre-Web runs with `NETWORK_SHARE_MODE=true` because the Calibre library is
+on CephFS: SQLite WAL is disabled for `metadata.db` and `app.db`, and the ingest
+watcher polls instead of relying on inotify events from another pod. Only
+Calibre-Web writes the library; Shelfmark opens `metadata.db` read-only for its
+library check, and Jellyfin only reads the book files.
 
 ytdl-sub has no database. It keeps a yt-dlp download archive named
 `.ytdl-sub-<series>-download-archive.json` in each series folder under
@@ -133,6 +151,111 @@ kubectl -n media exec deploy/sonarr -- sh -c \
 
 Then link a database and sync the entities you want. The first sync can create
 a lot of custom formats; review the changes in Profilarr before pushing them.
+
+## Books
+
+Shelfmark is the search and download front end; Calibre-Web Automated (CWA) is
+the library manager. Downloads flow through one directory on the shared media
+volume:
+
+```
+Shelfmark  ->  /data/books/ingest  ->  CWA ingest  ->  /data/books/calibre
+                                                         |-> Jellyfin (Books library)
+                                                         |-> Calibre-Web UI / OPDS
+                                                         `-> Calibre desktop (stop CWA first)
+```
+
+CWA is the maintained Calibre-Web fork, not stock Calibre-Web. It is used
+because it creates the Calibre library automatically, imports files dropped in
+`/cwa-book-ingest`, and supports generic OIDC. Stock Calibre-Web needs a
+pre-existing `metadata.db`, does not auto-import, and cannot log in through
+Authentik without the reverse-proxy workaround.
+
+The book data lives on the existing `media-data-ceph` claim, so it shares the
+10TiB quota with the movie/TV library. Books are small compared with video; the
+chapter below covers the volume.
+
+### Shelfmark
+
+Shelfmark is pinned to `ghcr.io/calibrain/shelfmark:v1.8.0` and listens on
+8084. It mounts the media claim at `/data`, so qBittorrent's download path is
+exactly `/data/downloads`; it writes finished files to `/data/books/ingest`.
+The config volume is `shelfmark-config-ceph`.
+
+Shelfmark writes finished books to the ingest directory; it does not import
+them itself. It opens `/data/books/calibre/metadata.db` read-only only to mark
+books you already own in search results, controlled by
+`LIBRARY_CHECK_CALIBRE_ENABLED=true`.
+
+Do not enable hardlinks (`HARDLINK_TORRENTS`) or the "Rename and Organize"
+destination mode: CWA modifies imported files and deletes them from the ingest
+folder, and hardlinks would either be broken by that or keep the torrent data
+alive unexpectedly. The default "Rename Only" mode is used.
+
+### Calibre-Web
+
+CWA is pinned to `crocodilestick/calibre-web-automated:v4.0.8`. It runs as
+PUID/PGID 1000 and mounts:
+
+| Container path | Media volume path | Purpose |
+|---|---|---|
+| `/config` | `calibre-web-config-ceph` | app.db, users, logs, processed-book backups |
+| `/calibre-library` | `/data/books/calibre` | Calibre library and `metadata.db` |
+| `/cwa-book-ingest` | `/data/books/ingest` | automatic ingest folder |
+
+On a completely empty library CWA creates `metadata.db` itself. On CephFS that
+would leave the new file owned by root, and `NETWORK_SHARE_MODE=true` makes CWA
+skip its recursive chown. The `books-dirs` init container therefore creates the
+two directories and copies CWA's empty `metadata.db` into place as uid 1000.
+It also creates `user_profiles.json` as uid 1000, because the CWA init script
+would otherwise create it as root. If `metadata.db` is ever created by hand as
+root, `chown 1000:1000` it before CWA can write.
+
+CWA keeps the originals of ingested files under `/config/processed_books` by
+default. That is why `calibre-web-config-ceph` is 20Gi rather than the usual
+2Gi. Disable that backup in the CWA settings if the volume fills up, or grow the
+claim (`nvme-rbd` allows expansion).
+
+The Calibre library is a normal Calibre library. To use Calibre desktop,
+mount the media claim with `./scripts/mount-cephfs.py --pvc media-data-ceph -n
+media` and open its `books/calibre` directory. Stop CWA first: two Calibre
+writers on the same `metadata.db` will corrupt it, and CephFS is not a good
+place for concurrent writers even though CWA runs with WAL disabled.
+
+### Jellyfin
+
+Jellyfin already mounts `media-data-ceph` read-only at `/data`. Add a **Books**
+library for `/data/books/calibre` in the Jellyfin UI. Jellyfin reads the EPUB,
+PDF and comic files from the Calibre folder layout; it does not use Calibre's
+`metadata.db` for metadata. Calibre-Web remains the place to edit metadata and
+covers. Jellyfin's periodic library scan picks up new CWA imports.
+
+### Bokami
+
+Bokami is intentionally unchanged. It still runs in the `bokami` namespace and
+reads its own `bokami-books-ceph` volume at `/app/books`; it does not see
+`/data/books/calibre` yet. That is a namespace boundary: a pod can only mount a
+PVC from its own namespace, and Jellyfin can only mount a PVC in `media`.
+
+The follow-up, when Bokami should read the shared Calibre library, is to move
+its Deployment into `media`, recreate its small data PVC there (or copy
+`bokami-data-ceph`), mount `media-data-ceph` at `/data`, and set
+`BOOKS_DIR=/data/books`. Bokami scans only one level, so it also needs a flat
+view of the `Author/Title (id)` folders. A small init container or CronJob can
+create one symlink per Calibre book folder:
+
+```sh
+for dir in /data/books/calibre/*/*/; do
+  rel=${dir#/data/books/calibre/}
+  name=$(printf '%s' "${rel%/}" | sed 's#/# - #g')
+  ln -sfn "${dir%/}" "/data/books/$name"
+done
+```
+
+Keep `BOOKS_DIR=/data/books`, not `/data/books/calibre`: Bokami resolves each
+symlink and rejects book paths that end up outside `BOOKS_DIR`. Creating the
+links inside `/data/books` keeps the target under the books root. Restart
+Bokami (or run the job periodically) after new books are imported.
 
 ## ytdl-sub
 
@@ -344,11 +467,13 @@ namespace already permits it.
 ## Authentik
 
 Create two groups in Authentik: `media-users` (normal viewers/requesters) and
-`media-admins` (Sonarr/Radarr/Prowlarr/Profilarr/qBittorrent administrators).
-Bind the Jellyfin application to `media-users`, and the proxy applications to
-`media-admins`. Do not grant the admin-only apps to `media-users`: the *arr
-apps and Profilarr run with their own authentication disabled and trust the
-proxy. Seerr is not an Authentik application; it keeps its own login.
+`media-admins` (Sonarr/Radarr/Prowlarr/Profilarr/qBittorrent administrators,
+plus Calibre-Web/Shelfmark administrators). Bind the Jellyfin application to
+`media-users`, and the proxy applications to `media-admins`. Do not grant the
+admin-only apps to `media-users`: the *arr apps and Profilarr run with their own
+authentication disabled and trust the proxy. Seerr is not an Authentik
+application; it keeps its own login. Bokami is not an Authentik application
+either; it keeps its built-in reader/admin passwords.
 
 Create an outpost named `glemmen-media` of type Proxy with these providers:
 
@@ -390,24 +515,83 @@ own login page. The stable image has no native OIDC, so users sign in with
 their Jellyfin or local Seerr account. The `preview-new-oidc` image adds OIDC
 but is not recommended for production.
 
+Calibre-Web and Shelfmark are also exposed directly: both have native OIDC
+support, so they do not use the proxy outpost. Create two OAuth2/OpenID
+providers in Authentik:
+
+| Application | Slug | Redirect URI |
+|---|---|---|
+| Calibre-Web | `calibre-web` | `https://calibre.glem.men/login/generic/authorized` |
+| Shelfmark | `shelfmark` | `https://shelfmark.glem.men/api/auth/oidc/callback` |
+
+Use confidential clients, select a signing key on each provider, and bind both
+applications to `media-users` and `media-admins`. An Authentik provider without
+a signing key serves an empty JWKS document, which both apps reject with an
+authentication error. The `profile` scope must include the `groups` claim; both
+apps use it to map `media-admins` to their administrator role.
+
+Shelfmark reads the client ID and secret from a hand-created Secret, so create
+it before the Deployment starts. The Calibre-Web provider's credentials are
+also kept in a hand-created Secret for the UI setup and recovery; CWA does not
+read that Secret itself.
+
+```sh
+kubectl -n media create secret generic shelfmark-oidc \
+  --from-literal=client-id='<client id>' \
+  --from-literal=client-secret='<client secret>'
+
+kubectl -n media create secret generic calibre-web-oidc \
+  --from-literal=client-id='<client id>' \
+  --from-literal=client-secret='<client secret>'
+```
+
+The Deployment sets `DISABLE_LOCAL_AUTH=true`, so Shelfmark has no local
+password login: the first `media-admins` user who signs in through Authentik
+becomes the administrator. The OIDC discovery URL is
+`https://auth.blalange.org/application/o/shelfmark/.well-known/openid-configuration`.
+
+Calibre-Web stores its OIDC settings in `/config/app.db`, not in a Kubernetes
+Secret. After the first start, open <https://calibre.glem.men>, sign in with the
+default `admin`/`admin123`, change the local admin password immediately, then go
+to **Admin -> Basic Configuration -> OAuth** and set:
+
+| Setting | Value |
+|---|---|
+| Login type | Use OAuth (requires HTTPS) |
+| OAuth Metadata URL | `https://auth.blalange.org/application/o/calibre-web/.well-known/openid-configuration` |
+| Client ID / Client Secret | from the `calibre-web-oidc` Secret |
+| OAuth Redirect Host | `https://calibre.glem.men` |
+| Username field | `preferred_username` |
+| Email field | `email` |
+| OAuth group for admin | `media-admins` |
+| Scopes | `openid profile email` |
+
+Save the settings, restart CWA if it asks, and test the SSO login. The local
+`admin` account remains useful as break-glass access; disable standard login in
+the same screen once OIDC is confirmed. If the 20Gi config volume is recreated,
+the OAuth settings and users are lost and must be entered again.
+
 ## CephFS capacity and backups
 
-The media library is `media-data-ceph`, a 5300Gi `ReadWriteMany` claim on the
-`fast-fs` StorageClass. It was grown from 2300Gi by 3000Gi for the ytdl-sub
-NRK archive. The CephFS data pool is `cephfs-fast` on the CMR OSDs in
+The media library is `media-data-ceph`, a 10000Gi (about 9.8TiB)
+`ReadWriteMany` claim on the `fast-fs` StorageClass. It was grown from 2300Gi
+for the ytdl-sub NRK archive and the later media growth. The book library and
+CWA ingest folder live under `/data/books` on the same claim, so they share this
+quota. The CephFS data pool is `cephfs-fast` on the CMR OSDs in
 glemmen130/glemmen150, replicated twice with `failureDomain: host` and
-`min_size: 1`. The original library still uses about 2.0TiB; the added 3000Gi is
-headroom for ytdl-sub. A PVC resize only raises the CephFS quota, so the
-`fast-fs` pool must have the physical space. If it does not, move the claim to
-`bulk-fs` as soon as the glemmen80 disks are available instead of filling the
-CMR OSDs.
+`min_size: 1`. The original library still uses about 2.0TiB. A PVC resize only
+raises the CephFS quota, so the `fast-fs` pool must have the physical space. If
+it does not, move the claim to `bulk-fs` as soon as the glemmen80 disks are
+available instead of filling the CMR OSDs.
 
 The migration copied the qBittorrent downloads and the existing Hærry Pot
 movie with rsync, verified the file sizes and skipped unreadable source files.
 The media Deployments were then switched to `media-data-ceph`; the old
 SeaweedFS cluster and its volumes were removed once the copy was verified.
 Media is re-downloadable and is not backed up off cluster; Ceph RF2 protects
-against a single OSD or host failure.
+against a single OSD or host failure. The Calibre catalogue (`metadata.db`) and
+the CWA configuration are not re-downloadable and have no off-cluster backup
+yet; back them up before rebuilding the book volumes.
 
 ### Library import and hardlinks
 
@@ -444,8 +628,8 @@ if the corresponding media is still wanted.
 
 When the 24 × 12TB disks and SAS HBA are installed in glemmen80, add the bulk
 CephFS pool and move this claim to `bulk-fs`. Check the pool's free space
-before growing the fast-tier claim again; the 3000Gi growth for ytdl-sub is the
-last planned increase on `fast-fs`.
+before growing the fast-tier claim again; the current 10000Gi claim is the last
+planned increase on `fast-fs` until the bulk pool exists.
 
 ## Errored downloads
 
@@ -492,10 +676,10 @@ kubectl -n media logs -f job/resume-now
    are imported from `/data/downloads`.
 4. **Jellyfin**: the local `admin` account is already created; its password is
    in the `jellyfin-admin` Secret. Add libraries for `/data/media/movies`,
-   `/data/media/tv` and `/data/ytdl-sub` (Shows). The SSO-Auth 5.1.1 plugin is
-   already installed under `/config/plugins/SSO-Auth` and configured with the
-   `authentik` OIDC provider (issuer
-   `https://auth.blalange.org/application/o/jellyfin/`, redirect
+   `/data/media/tv`, `/data/ytdl-sub` (Shows) and `/data/books/calibre`
+   (Books). The SSO-Auth 5.1.1 plugin is already installed under
+   `/config/plugins/SSO-Auth` and configured with the `authentik` OIDC provider
+   (issuer `https://auth.blalange.org/application/o/jellyfin/`, redirect
    `https://jellyfin.glem.men/sso/OID/redirect/authentik`). If you rebuild the
    config volume, reinstall the plugin from the K0lin manifest and re-add the
    provider with `POST /SSO/OID/Add/authentik`.
@@ -510,6 +694,21 @@ kubectl -n media logs -f job/resume-now
    (step 4), enable the built-in NFO metadata reader, and check the first run
    with `kubectl -n media logs -f deploy/ytdl-sub`. The NRK archive is large;
    let the first run finish before adding more series.
+8. **Calibre-Web**: create the Authentik provider and configure OIDC in the CWA
+   UI as described under Authentik. Open <https://calibre.glem.men>, sign in
+   with `admin`/`admin123`, change the password, then verify that
+   `/calibre-library/metadata.db` exists and that the library path in the UI is
+   `/calibre-library`. Do not point CWA's ingest setting at the library folder;
+   Shelfmark writes to `/data/books/ingest` and CWA consumes it.
+9. **Shelfmark**: create the `shelfmark-oidc` Secret and the Authentik provider
+   before the pod starts, then sign in at <https://shelfmark.glem.men> with a
+   `media-admins` user. In Settings add qBittorrent at
+   `http://qbittorrent.media.svc.cluster.local:8080` (empty credentials; the
+   pod subnet is in the Web UI bypass list) and Prowlarr at
+   `http://prowlarr.media.svc.cluster.local:9696` with its API key. Verify that
+   the destination is `/data/books/ingest`, the download path is
+   `/data/downloads`, and hardlinks are off. Test one direct download and watch
+   CWA import it into `/data/books/calibre`.
 
 ## Troubleshooting
 
@@ -577,3 +776,40 @@ kubectl -n media logs -f job/resume-now
   `/configs` and Kubernetes can take about a minute to update it. The next
   cron run reads the new file; a manual `kubectl -n media rollout restart
   deploy/ytdl-sub` is the reliable option.
+- `calibre-web` stays in `ContainerCreating` with `failed to create subPath
+  directory`: `/data/books/calibre` or `/data/books/ingest` is missing. The
+  qBittorrent `media-dirs` init container creates them, but a qBittorrent pod
+  that predates this change has not run it yet. Create them manually:
+  `kubectl -n media exec deploy/qbittorrent -- mkdir -p /data/books/calibre /data/books/ingest`.
+- Calibre-Web reports `database is locked` or cannot write `metadata.db`: check
+  the file owner. With `NETWORK_SHARE_MODE=true`, CWA does not chown the
+  library. Run `kubectl -n media exec deploy/calibre-web -- chown 1000:1000
+  /calibre-library/metadata.db` (the container runs as root, so this works), or
+  recreate the library with the `books-dirs` init container.
+- Calibre-Web's OIDC login loops or redirects to the wrong host: set **OAuth
+  Redirect Host** to `https://calibre.glem.men` in the CWA OAuth settings and
+  confirm `TRUSTED_PROXY_COUNT=1` is set. The Authentik redirect URI must be
+  exactly `https://calibre.glem.men/login/generic/authorized`, and the provider
+  must have a signing key selected.
+- Shelfmark's OIDC login builds an `http://` redirect URI or rejects the
+  token: `FORWARDED_ALLOW_IPS="*"` and `SESSION_COOKIE_SECURE=true` are set in
+  the Deployment so Gunicorn trusts Traefik's `X-Forwarded-Proto`. If the
+  problem persists, confirm Traefik sends that header and that the Authentik
+  redirect URI is `https://shelfmark.glem.men/api/auth/oidc/callback`.
+- Shelfmark signs in but the user has no admin rights: the Authentik provider
+  must include the `groups` claim, and the user must be in `media-admins`.
+  Check the token with Authentik's preview or add a group scope mapping.
+- Shelfmark downloads stay in `/data/books/ingest`: check
+  `kubectl -n media logs deploy/calibre-web` for the ingest service. CWA must
+  have `NETWORK_SHARE_MODE=true` (polling watcher) and the file must be a format
+  CWA imports. Do not drop files directly into `/calibre-library`.
+- Shelfmark's Chromium exits with an out-of-memory error: the standard image
+  needs about 2GiB for Direct Download. The limit is 3Gi; check the pod memory
+  and the node's free memory before lowering it, or use the Lite image and an
+  external resolver.
+- Jellyfin's Books library is empty: the library path is
+  `/data/books/calibre`, CWA must have imported at least one book, and Jellyfin
+  scans the library periodically. Check that Jellyfin still mounts
+  `media-data-ceph` at `/data` read-only.
+- Bokami does not see the new books: expected. It is still on its separate
+  `bokami-books-ceph` volume. See the Books section for the follow-up.

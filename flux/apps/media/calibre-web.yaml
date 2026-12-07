@@ -1,0 +1,179 @@
+# Calibre-Web Automated (CWA): Calibre library, automatic ingest and web UI.
+#
+# The library and ingest folder live on the shared media CephFS volume:
+#
+#   /data/books/calibre   Calibre library (metadata.db + Author/Title (id)/)
+#   /data/books/ingest    CWA ingest; Shelfmark writes here and CWA deletes the
+#                         file after importing it into the library.
+#
+# CWA runs its s6 init as root and then drops to PUID/PGID. The image would
+# normally create metadata.db and chown the library itself, but
+# NETWORK_SHARE_MODE=true disables WAL and the recursive chown (which are unsafe
+# on a shared CephFS volume). The books-dirs init container therefore creates
+# the directories and seeds the empty Calibre database as uid 1000, so every
+# file CWA has to write is already owned by the runtime user. It also creates
+# user_profiles.json because cwa-init would otherwise create it as root.
+#
+# OIDC is configured in the CWA UI (Admin -> Basic Configuration -> OAuth) and
+# stored in /config/app.db; see README.md for the Authentik provider settings.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: calibre-web
+  labels:
+    app.kubernetes.io/name: calibre-web
+    app.kubernetes.io/instance: calibre-web
+    app.kubernetes.io/part-of: media
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  # Calibre conversions and the first library scan can take a while. Keep the
+  # Deployment from being marked failed while the startup probe is still trying.
+  progressDeadlineSeconds: 3600
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: calibre-web
+      app.kubernetes.io/instance: calibre-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: calibre-web
+        app.kubernetes.io/instance: calibre-web
+        app.kubernetes.io/part-of: media
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: books-dirs
+          image: crocodilestick/calibre-web-automated:v4.0.8
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              mkdir -p /data/books/calibre /data/books/ingest
+              seed=/app/calibre-web-automated/empty_library/metadata.db
+              if [ ! -e /data/books/calibre/metadata.db ]; then
+                if [ -f "$seed" ]; then
+                  cp "$seed" /data/books/calibre/metadata.db
+                else
+                  echo "WARNING: $seed is missing; CWA will create metadata.db as root" >&2
+                fi
+              fi
+              if [ ! -e /config/user_profiles.json ]; then
+                printf '{}\n' > /config/user_profiles.json
+              fi
+              if [ ! -w /data/books/calibre/metadata.db ]; then
+                echo "WARNING: metadata.db is not writable by uid $(id -u); chown it to 1000:1000" >&2
+              fi
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: media
+              mountPath: /data
+            - name: config
+              mountPath: /config
+      containers:
+        - name: calibre-web
+          image: crocodilestick/calibre-web-automated:v4.0.8
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: Europe/Oslo
+            # CephFS is a shared network filesystem: disable SQLite WAL and
+            # use the polling ingest watcher instead of inotify.
+            - name: NETWORK_SHARE_MODE
+              value: "true"
+            - name: CWA_WATCH_MODE
+              value: poll
+            # Traefik is the only proxy in front of CWA.
+            - name: TRUSTED_PROXY_COUNT
+              value: "1"
+            - name: SESSION_COOKIE_SECURE
+              value: "true"
+          ports:
+            - name: http
+              containerPort: 8083
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: media
+              mountPath: /calibre-library
+              subPath: books/calibre
+            - name: media
+              mountPath: /cwa-book-ingest
+              subPath: books/ingest
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            failureThreshold: 180
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 4Gi
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: calibre-web-config-ceph
+        - name: media
+          persistentVolumeClaim:
+            claimName: media-data-ceph
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: calibre-web
+  labels:
+    app.kubernetes.io/name: calibre-web
+    app.kubernetes.io/instance: calibre-web
+    app.kubernetes.io/part-of: media
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: calibre-web
+    app.kubernetes.io/instance: calibre-web
+  ports:
+    - name: http
+      port: 8083
+      targetPort: http

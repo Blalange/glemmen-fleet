@@ -55,14 +55,15 @@ spec:
           type: RuntimeDefault
       initContainers:
         # Create the shared directory layout before the apps start. The CSI
-        # mount maps files to uid/gid 1000.
+        # mount maps files to uid/gid 1000. The books directories must exist
+        # before Calibre-Web's subPath mounts are resolved.
         - name: media-dirs
           image: busybox:1.38.0
           imagePullPolicy: IfNotPresent
           command:
             - sh
             - -c
-            - mkdir -p /data/downloads/incomplete /data/media/movies /data/media/tv
+            - mkdir -p /data/downloads/incomplete /data/media/movies /data/media/tv /data/books/calibre /data/books/ingest
           securityContext:
             runAsUser: 1000
             runAsGroup: 1000

@@ -5,8 +5,9 @@
 # LinuxServer *arr apps and qBittorrent. The migration copied the qBittorrent
 # downloads and the existing Hærry Pot movie; the rest of the library was
 # re-imported from `/data/downloads` by Radarr and Sonarr as hardlinks, so
-# downloads and media share the same data. Move it to
-# `bulk-fs` when glemmen80 has its 24×12 TB disks.
+# downloads and media share the same data. The book stack uses `/data/books`:
+# Calibre-Web keeps its library in `books/calibre` and Shelfmark writes into
+# `books/ingest`. Move it to `bulk-fs` when glemmen80 has its 24×12 TB disks.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

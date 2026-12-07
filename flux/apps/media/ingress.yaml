@@ -1,7 +1,8 @@
 # TLS is terminated by Traefik using the existing *.glem.men wildcard
-# certificate in kube-system. Jellyfin and Seerr are routed directly because
-# they have their own authentication; the other apps go through the Authentik
-# proxy outpost so they are protected by SSO.
+# certificate in kube-system. Jellyfin, Seerr, Calibre-Web and Shelfmark are
+# routed directly because they use their own authentication (Jellyfin,
+# Calibre-Web and Shelfmark use native OIDC against Authentik). The other apps
+# go through the Authentik proxy outpost so they are protected by SSO.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -155,3 +156,50 @@ spec:
                 name: authentik-outpost
                 port:
                   number: 9000
+---
+# Calibre-Web Automated uses native OIDC against Authentik, so Traefik routes
+# directly to the app instead of the proxy outpost.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: calibre-web
+  labels:
+    app.kubernetes.io/name: calibre-web
+    app.kubernetes.io/instance: calibre-web
+    app.kubernetes.io/part-of: media
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: calibre.glem.men
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: calibre-web
+                port:
+                  number: 8083
+---
+# Shelfmark uses native OIDC against Authentik.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shelfmark
+  labels:
+    app.kubernetes.io/name: shelfmark
+    app.kubernetes.io/instance: shelfmark
+    app.kubernetes.io/part-of: media
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: shelfmark.glem.men
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: shelfmark
+                port:
+                  number: 8084

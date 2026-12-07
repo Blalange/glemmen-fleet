@@ -1,6 +1,6 @@
 # Media stack: Jellyfin, Sonarr, Radarr, Prowlarr, Profilarr, ytdl-sub,
-# Seerr and qBittorrent.
-# Waits for the shared CephFS media PVC.
+# Seerr, qBittorrent, Calibre-Web Automated and Shelfmark.
+# Waits for the shared CephFS media PVC and the book directories it creates.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:

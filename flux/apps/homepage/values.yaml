@@ -299,13 +299,22 @@ config:
             icon: alertmanager.png
             href: https://alerts.glem.men
             description: Aktive alarmer og varsler
-    # Media stack. The UIs are behind Authentik SSO except Jellyfin, which uses
-    # its native OIDC plugin.
+    # Media stack. Jellyfin, Calibre-Web and Shelfmark use native OIDC against
+    # Authentik; Sonarr/Radarr/Prowlarr/Profilarr/qBittorrent go through the
+    # proxy outpost.
     - Media:
         - Jellyfin:
             icon: jellyfin.png
             href: https://jellyfin.glem.men
             description: Filmer, serier og musikk
+        - Calibre-Web:
+            icon: calibre-web.png
+            href: https://calibre.glem.men
+            description: Bokbibliotek, lesing og konvertering
+        - Shelfmark:
+            icon: shelfmark.png
+            href: https://shelfmark.glem.men
+            description: Søk og last ned bøker
         - Sonarr:
             icon: sonarr.png
             href: https://sonarr.glem.men

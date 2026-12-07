@@ -1,16 +1,27 @@
 # Media stack: Jellyfin, Sonarr, Radarr, Prowlarr, Profilarr, ytdl-sub,
-# Seerr and qBittorrent.
+# Seerr, qBittorrent, Calibre-Web Automated and Shelfmark.
 #
 # They share the `media` namespace because the ReadWriteMany media PVC can only
 # be mounted by pods in one namespace. The namespace is privileged for the
 # optional gluetun VPN variant (NET_ADMIN + /dev/net/tun); see
 # flux/infrastructure/namespaces.yaml.
+#
+# The book library lives on the same media PVC under /data/books. Shelfmark
+# writes downloads to /data/books/ingest, Calibre-Web imports them into
+# /data/books/calibre, and Jellyfin mounts the same claim read-only at /data.
+#
+# Shelfmark reads its Authentik OIDC client from the hand-created
+# `shelfmark-oidc` Secret (keys `client-id`, `client-secret`). The CWA client
+# credentials are kept in `calibre-web-oidc` for the UI setup; CWA stores them
+# in its own config database. See README.md.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: media
 resources:
   - media-pvc.yaml
   - config-pvcs.yaml
+  - calibre-web.yaml
+  - shelfmark.yaml
   - jellyfin.yaml
   - sonarr.yaml
   - radarr.yaml

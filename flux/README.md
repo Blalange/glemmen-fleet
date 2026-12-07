@@ -184,37 +184,41 @@ same.
 ## Media stack
 
 `apps/media` runs Jellyfin, Sonarr, Radarr, Prowlarr, Profilarr, ytdl-sub, Seerr,
-FlareSolverr and qBittorrent in the privileged `media` namespace. The apps share
-one CephFS `ReadWriteMany` volume at `/data` (`media-data-ceph`, `fast-fs`,
-5300Gi) with `downloads/`, `media/movies/`, `media/tv/` and `ytdl-sub/`
-(ytdl-sub mounts the claim at `/media` and writes `/media/ytdl-sub`). The claim
-was grown from 2300Gi by 3000Gi for the NRK archive; the original library is
-still about 2.0TiB. The migration copied the qBittorrent downloads and the
-existing Hærry Pot movie; the rest of the library was re-imported from
-`/data/downloads` by Radarr and Sonarr as hardlinks, so it is present under
-`/data/media` without duplicating Ceph data. Move the claim to `bulk-fs` when
-glemmen80 has its disks. See [`apps/media/README.md`](../apps/media/README.md)
-for the secrets, CephFS migration, Authentik provider setup and first-run
-steps.
+Calibre-Web Automated, Shelfmark, FlareSolverr and qBittorrent in the privileged
+`media` namespace. The apps share one CephFS `ReadWriteMany` volume at `/data`
+(`media-data-ceph`, `fast-fs`, 10000Gi) with `downloads/`, `media/movies/`,
+`media/tv/`, `ytdl-sub/` and `books/` (ytdl-sub mounts the claim at `/media` and
+writes `/media/ytdl-sub`; the book apps use `/data/books/calibre` and
+`/data/books/ingest`). The claim was grown from 2300Gi for the NRK archive and
+the later media growth; the original library is still about 2.0TiB. The
+migration copied the qBittorrent downloads and the existing Hærry Pot movie; the
+rest of the library was re-imported from `/data/downloads` by Radarr and Sonarr
+as hardlinks, so it is present under `/data/media` without duplicating Ceph
+data. Move the claim to `bulk-fs` when glemmen80 has its disks. See
+[`apps/media/README.md`](../apps/media/README.md) for the secrets, CephFS
+migration, Authentik provider setup, book pipeline and first-run steps.
 
-- **Databases:** all media apps use SQLite on their Ceph RBD config volumes.
-  YSQL was evaluated for Sonarr/Radarr/Prowlarr, but their
-  `DatabaseVersionParser` cannot parse YB's `server_version` string
+- **Databases:** all media apps use SQLite on their Ceph RBD config volumes,
+  except the Calibre catalogue, which is `/data/books/calibre/metadata.db` on
+  CephFS (CWA runs with `NETWORK_SHARE_MODE=true`, so WAL is disabled and the
+  ingest watcher polls). YSQL was evaluated for Sonarr/Radarr/Prowlarr, but
+  their `DatabaseVersionParser` cannot parse YB's `server_version` string
   (`15.12-YB-...`). Jellyfin has no supported PostgreSQL backend, and Seerr's
   TypeORM migrations do not complete reliably on YSQL.
 - **VPN:** qBittorrent shares its pod with gluetun. The Windscribe WireGuard
   profile lives only in the hand-created `qbittorrent-wireguard` Secret.
   Gluetun's firewall blocks all non-VPN egress.
 - **SSO:** Jellyfin uses the SSO-Auth plugin and the existing Authentik
-  `jellyfin` OAuth2 provider. Sonarr, Radarr, Prowlarr, Profilarr and
-  qBittorrent are proxied by an in-cluster Authentik outpost connected to
-  `https://auth.blalange.org`; Sonarr, Radarr, Prowlarr and qBittorrent run with
-  application authentication `External`. Seerr is exposed directly and uses its
-  own built-in login.
+  `jellyfin` OAuth2 provider. Calibre-Web and Shelfmark use native OIDC against
+  Authentik. Sonarr, Radarr, Prowlarr, Profilarr and qBittorrent are proxied by
+  an in-cluster Authentik outpost connected to `https://auth.blalange.org`;
+  Sonarr, Radarr, Prowlarr and qBittorrent run with application authentication
+  `External`. Seerr is exposed directly and uses its own built-in login.
+  Bokami is unchanged and keeps its built-in reader/admin passwords.
 - **Backups:** the media library lives on CephFS and is treated as
   re-downloadable; it has no off-cluster backup. Ceph RF2 protects against a
-  single OSD or host failure. The media app config volumes are on Ceph
-  `fast-rbd`; there is no off-cluster volume backup yet.
+  single OSD or host failure. The Calibre catalogue, CWA configuration and media
+  app config volumes are not backed up off-cluster yet.
 
 ## SFTPGo file access
 
@@ -282,6 +286,9 @@ can also be mounted directly with
 passwords can optionally be provided through a hand-created `bokami-secrets`
 Secret in `bokami` (`reader-password`, `admin-password`); without it, Bokami
 generates random passwords on first start and prints them to its pod logs.
+Bokami is intentionally not part of the Calibre/Shelfmark book pipeline yet:
+it keeps its own library and built-in authentication. See the Books section in
+[`apps/media/README.md`](apps/media/README.md#books) for the follow-up.
 
 ## Thanos and long-term metrics
 
@@ -568,7 +575,7 @@ role passwords are in `yugabyte-auth` (`yugabyte` namespace) and `grafana-db`
 - `infrastructure` (namespaces, cert-manager chart, external-dns, MetalLB, metrics-server, descheduler, YugabyteDB, NFD, GPU operator)
 - `infrastructure` -> `rook-ceph` (Rook Ceph cluster, fast/NVMe pools, RGW and storage classes)
 - `infrastructure` + `metallb-pool` -> `pxe` (proxyDHCP/TFTP chainloader + Talos boot assets)
-- `infrastructure` + `rook-ceph` -> `media` (Jellyfin, *arr, Seerr, qBittorrent)
+- `infrastructure` + `rook-ceph` -> `media` (Jellyfin, *arr, Seerr, qBittorrent, Calibre-Web, Shelfmark)
 - `infrastructure` + `rook-ceph` + `metallb-pool` -> `sftpgo` (SFTPGo WebDAV/SFTP on CephFS)
 - `infrastructure` + `rook-ceph` -> `artex` (ARTEX and its dedicated PostgreSQL)
 - `infrastructure` + `rook-ceph` -> `bokami` (Bokami book reader)

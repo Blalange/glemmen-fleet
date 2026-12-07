@@ -1,7 +1,9 @@
 # Per-application configuration. Every app keeps its SQLite database, config,
 # API keys, logs and metadata on these volumes. Profilarr also caches the
-# cloned profile databases and its own backups there. These are small,
-# latency-sensitive volumes, so they live on the NVMe pool (`nvme-rbd`).
+# cloned profile databases and its own backups there, and Calibre-Web keeps its
+# processed-book backups under /config. These are small, latency-sensitive
+# volumes, so they live on the NVMe pool (`nvme-rbd`). The Calibre library
+# itself lives on the shared media CephFS volume, not here.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -105,3 +107,33 @@ spec:
   resources:
     requests:
       storage: 2Gi
+---
+# Calibre-Web Automated keeps /config/app.db, users, logs and the
+# processed-book backups here. The backups are the reason for the larger size:
+# every ingested original is kept under /config/processed_books by default.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: calibre-web-config-ceph
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: nvme-rbd
+  resources:
+    requests:
+      storage: 20Gi
+---
+# Shelfmark's settings database and cover cache.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: shelfmark-config-ceph
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: nvme-rbd
+  resources:
+    requests:
+      storage: 5Gi

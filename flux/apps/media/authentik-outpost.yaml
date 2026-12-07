@@ -1,8 +1,12 @@
 # In-cluster Authentik proxy outpost for the apps that have no native OIDC.
 #
+# This outpost serves Sonarr, Radarr, Prowlarr, Profilarr and qBittorrent.
+# Calibre-Web and Shelfmark are not proxied here; they use native OIDC
+# providers against the same Authentik instance.
+#
 # Create the outpost in the Authentik admin UI (or via the API runbook), assign
-# the Sonarr/Radarr/Prowlarr/Profilarr/qBittorrent proxy providers to it, and put
-# the outpost token in the hand-created `authentik-outpost` Secret:
+# the proxy providers to it, and put the outpost token in the hand-created
+# `authentik-outpost` Secret:
 #
 #   kubectl -n media create secret generic authentik-outpost \
 #     --from-literal=token='...'
