@@ -130,6 +130,7 @@ spec:
           imagePullPolicy: IfNotPresent
           args:
             - --prune-blockchain
+            - --sync-pruned-blocks
             - --p2p-bind-ip=0.0.0.0
             - --p2p-bind-port=18080
             - --rpc-restricted-bind-ip=0.0.0.0
@@ -138,10 +139,16 @@ spec:
             - --no-igd
             - --enable-dns-blocklist
             - --ban-list=/home/monero/ban_list.txt
-            - --out-peers=32
-            - --in-peers=16
+            - --out-peers=64
+            - --in-peers=64
+            - --prep-blocks-threads=8
             - --add-priority-node=p2pmd.xmrvsbeast.com:18080
             - --add-priority-node=nodes.hashvault.pro:18080
+            - --add-priority-node=node.supportxmr.com:18080
+            - --add-priority-node=node.moneroworld.com:18080
+            - --add-priority-node=node.monerodevs.org:18080
+            - --add-priority-node=node2.monerodevs.org:18080
+            - --add-priority-node=node.richfowler.net:18080
             - --log-level=0
           ports:
             - name: p2p

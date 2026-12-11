@@ -82,12 +82,26 @@ BlueStore re-reads the device; do one OSD at a time.
 ## First start
 
 1. The `monerod-data-ceph` PVC is provisioned (150 GiB, `nvme-rbd`, RF2).
-2. `monerod` syncs the pruned chain. The first sync takes a day or more; the
+2. `monerod` syncs the pruned chain. The first sync takes hours to a day; the
    pod is Ready as soon as the restricted RPC listens, not when the chain is
-   fully synced.
-3. `p2pool` waits for the RPC socket, then syncs the sidechain (usually 5-10
-   minutes once monerod is caught up).
-4. XMRig keeps retrying the stratum connection until P2Pool is available.
+   fully synced. It runs with `--sync-pruned-blocks`, 64 out/in peers and
+   eight block-preparation threads to shorten the initial sync.
+3. `p2pool` waits for the RPC socket. While local monerod reports
+   `busy_syncing`/`not synchronized`, P2Pool switches to the next configured
+   host and mines against the public nodes (`node.monerodevs.org`,
+   `node2.monerodevs.org`, `node.richfowler.net`).
+4. XMRig connects to P2Pool and starts submitting shares immediately.
+5. Once local monerod is synced, restart P2Pool to move back to the local node
+   (it starts again with the first host in the list):
+
+   ```sh
+   kubectl -n mining rollout restart deploy/p2pool
+   kubectl -n mining rollout status deploy/p2pool
+   ```
+
+   P2Pool cycles through hosts on failure but does not automatically return to
+   a host that was busy at startup; the restart is deliberate. The sidechain
+   cache is on the PVC, so the restart is quick.
 
 Useful checks:
 
@@ -98,19 +112,17 @@ kubectl -n mining logs deploy/p2pool -f
 kubectl -n mining logs ds/xmrig -f
 ```
 
-monerod's `--log-level=0` keeps the log quiet during sync. Query the
-restricted RPC with a throwaway curl pod (the monerod image has no curl/jq):
+monerod's `--log-level=0` keeps the log quiet during sync. Read the height and
+sync state through the sidecar's json-exporter probe (the monerod image has
+wget but no curl/jq):
 
 ```sh
-kubectl -n mining run monerod-status --rm -i --restart=Never \
-  --image=curlimages/curl:8.24.0 -- \
-  curl -s http://monerod:18089/json_rpc \
-  -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":"0","method":"get_info"}'
+kubectl -n mining exec deploy/monerod -c monerod -- \
+  wget -qO- 'http://127.0.0.1:7979/probe?module=monerod&target=http://127.0.0.1:18089/json_rpc'
 ```
 
-The response includes `height`, `target_height` and `synchronized`; pipe it
-through `jq` locally for readability.
+The output includes `monerod_height`, `monerod_target_height` and
+`monerod_synchronized`.
 
 ## Using an existing Monero node
 

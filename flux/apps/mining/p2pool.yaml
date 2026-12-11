@@ -117,6 +117,29 @@ spec:
             - "18089"
             - --zmq-port
             - "18083"
+            # Public p2pool-compatible nodes. P2Pool starts with the first
+            # host and cycles to the next one when it is unavailable or busy
+            # syncing, so it can mine while the local monerod catches up.
+            # These hosts see the cluster's egress IP and provide block
+            # templates; they are only the bootstrap path until local sync.
+            - --host
+            - node.monerodevs.org
+            - --rpc-port
+            - "18089"
+            - --zmq-port
+            - "18084"
+            - --host
+            - node2.monerodevs.org
+            - --rpc-port
+            - "18089"
+            - --zmq-port
+            - "18084"
+            - --host
+            - node.richfowler.net
+            - --rpc-port
+            - "18089"
+            - --zmq-port
+            - "18084"
             - --wallet
             - 486ip4Bz8HigxM8NycTJTuE3qRAHdmWCpWgwQPc3urNdbA4NANFRU24MnHHeZ4oa1cYX8AKMAkK1Liy9oYD7NK1XHUxnUcS
             - --stratum
