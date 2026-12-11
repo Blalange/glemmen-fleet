@@ -316,7 +316,7 @@ grafana:
 
 # Alertmanager configuration
 alertmanager:
-  enabled: true
+  enabled: false
   # Two replicas gossip silences and notification state through the
   # operator-managed headless service. Each replica keeps its own 3Gi PVC, so
   # the two pods can run on different nodes without sharing a volume.
