@@ -1,5 +1,5 @@
-# Monero mining: XMRig on every node, one P2Pool payout instance and a local
-# pruned monerod. See README.md for the architecture and operational notes.
+# Monero mining: one P2Pool payout instance and a local pruned monerod.
+# See README.md for the architecture and operational notes.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: mining
@@ -7,7 +7,8 @@ resources:
   - priorityclass.yaml
   - monerod.yaml
   - p2pool.yaml
-  - xmrig.yaml
+  # XMRig DaemonSet disabled; uncomment to re-enable mining on every node.
+  # - xmrig.yaml
 configMapGenerator:
   - name: mining-json-exporter
     files:
