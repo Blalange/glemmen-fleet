@@ -162,6 +162,7 @@ spec:
             - "3"
             - --no-color
             - --no-log-file
+            - "--mini"
           ports:
             - name: stratum
               containerPort: 3333
