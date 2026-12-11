@@ -13,6 +13,7 @@ resources:
   - node-exporter/
   - unifi/
   - yugabyte/
+  - mining/
 configMapGenerator:
   - name: grafana-dashboard-cluster-specs
     files:

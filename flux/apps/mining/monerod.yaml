@@ -157,7 +157,35 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /home/monero/.bitmonero
+        # Converts monerod's restricted RPC get_info response to Prometheus
+        # metrics. The RPC is only reachable inside the pod network.
+        - name: metrics
+          image: quay.io/prometheuscommunity/json-exporter:v0.8.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - --config.file=/etc/json-exporter/config.yml
+            - --web.listen-address=:7979
+          ports:
+            - name: metrics
+              containerPort: 7979
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: exporter-config
+              mountPath: /etc/json-exporter
+              readOnly: true
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: monerod-data-ceph
+        - name: exporter-config
+          configMap:
+            name: mining-json-exporter

@@ -8,3 +8,7 @@ resources:
   - monerod.yaml
   - p2pool.yaml
   - xmrig.yaml
+configMapGenerator:
+  - name: mining-json-exporter
+    files:
+      - config.yml

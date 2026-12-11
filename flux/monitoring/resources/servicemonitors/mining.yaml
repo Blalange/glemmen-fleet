@@ -1,0 +1,111 @@
+# Mining metrics. Each pod runs a json-exporter sidecar on the `metrics` port;
+# it converts the local service API to Prometheus text. The exporter is not
+# exposed outside the pod, and 127.0.0.1 is resolved in the pod network
+# namespace.
+#
+# The `up` metric from the two P2Pool endpoints would otherwise collide, so
+# both endpoints also get a `module` label from the scrape parameter.
+
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: xmrig
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: xmrig
+    app.kubernetes.io/instance: mining
+spec:
+  namespaceSelector:
+    matchNames:
+      - mining
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: xmrig
+      app.kubernetes.io/instance: mining
+  podMetricsEndpoints:
+    - port: metrics
+      path: /probe
+      interval: 30s
+      scrapeTimeout: 10s
+      params:
+        module: [xmrig]
+        target: ["http://127.0.0.1:8080/1/summary"]
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node
+          action: replace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: monerod
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: monerod
+    app.kubernetes.io/instance: mining
+spec:
+  namespaceSelector:
+    matchNames:
+      - mining
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: monerod
+      app.kubernetes.io/instance: mining
+  podMetricsEndpoints:
+    - port: metrics
+      path: /probe
+      interval: 30s
+      scrapeTimeout: 10s
+      params:
+        module: [monerod]
+        target: ["http://127.0.0.1:18089/json_rpc"]
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node
+          action: replace
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: p2pool
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: p2pool
+    app.kubernetes.io/instance: mining
+spec:
+  namespaceSelector:
+    matchNames:
+      - mining
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: p2pool
+      app.kubernetes.io/instance: mining
+  podMetricsEndpoints:
+    - port: metrics
+      path: /probe
+      interval: 30s
+      scrapeTimeout: 10s
+      params:
+        module: [p2pool_stratum]
+        target: ["http://127.0.0.1:8080/local/stratum"]
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node
+          action: replace
+        - sourceLabels: [__param_module]
+          targetLabel: module
+          action: replace
+    - port: metrics
+      path: /probe
+      interval: 30s
+      scrapeTimeout: 10s
+      params:
+        module: [p2pool_pool]
+        target: ["http://127.0.0.1:8080/pool/stats"]
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node
+          action: replace
+        - sourceLabels: [__param_module]
+          targetLabel: module
+          action: replace

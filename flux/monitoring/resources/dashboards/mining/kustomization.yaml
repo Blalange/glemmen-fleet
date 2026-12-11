@@ -1,0 +1,16 @@
+# Monero mining dashboard. It uses the custom xmrig/monerod/p2pool metrics
+# exported by the json-exporter sidecars and scraped by the PodMonitors in
+# flux/monitoring/resources/servicemonitors/mining.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+configMapGenerator:
+  - name: grafana-dashboard-mining
+    files:
+      - mining.json
+commonAnnotations:
+  grafana_folder: Mining
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"

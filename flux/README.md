@@ -560,9 +560,13 @@ online). The first chain sync takes a day or more.
 The miner has no CPU limit. A 10m CPU request gives it a very low CFS weight,
 and XMRig runs at idle nice (`--cpu-priority=0`), so it uses idle cores at full
 speed but yields to normal workloads. A `mining-low` PriorityClass makes the
-pods first in line for eviction. See
-[`apps/mining/README.md`](apps/mining/README.md) for first-start checks, the
-wallet, P2P connectivity and how to point P2Pool at an existing node.
+pods first in line for eviction. The **Monero Mining** dashboard in the Grafana
+**Mining** folder shows XMRig hashrate/shares, P2Pool stratum and sidechain
+stats, monerod sync/connections, pod resources and the nvme-rbd/chain volume
+usage; the metrics come from json-exporter sidecars scraped by the mining
+PodMonitors. See [`apps/mining/README.md`](apps/mining/README.md) for
+first-start checks, the wallet, P2P connectivity and how to point P2Pool at an
+existing node.
 
 ## NetBox
 

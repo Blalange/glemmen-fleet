@@ -1,0 +1,237 @@
+modules:
+  xmrig:
+    metrics:
+      - name: xmrig_hashrate_10s
+        path: '{.hashrate.total[0]}'
+        help: XMRig hashrate over the last 10 seconds
+        valuetype: gauge
+        allow_missing_key: true
+      - name: xmrig_hashrate_60s
+        path: '{.hashrate.total[1]}'
+        help: XMRig hashrate over the last 60 seconds
+        valuetype: gauge
+        allow_missing_key: true
+      - name: xmrig_hashrate_15m
+        path: '{.hashrate.total[2]}'
+        help: XMRig hashrate over the last 15 minutes
+        valuetype: gauge
+        allow_missing_key: true
+      - name: xmrig_hashrate_highest
+        path: '{.hashrate.highest}'
+        help: Highest XMRig hashrate seen
+        valuetype: gauge
+        allow_missing_key: true
+      - name: xmrig_shares_good
+        path: '{.results.shares_good}'
+        help: Accepted XMRig shares
+        valuetype: counter
+        allow_missing_key: true
+      - name: xmrig_shares_total
+        path: '{.results.shares_total}'
+        help: Submitted XMRig shares
+        valuetype: counter
+        allow_missing_key: true
+      - name: xmrig_hashes_total
+        path: '{.results.hashes_total}'
+        help: Total hashes calculated by XMRig
+        valuetype: counter
+        allow_missing_key: true
+      - name: xmrig_difficulty
+        path: '{.results.diff_current}'
+        help: Current pool difficulty
+        valuetype: gauge
+        allow_missing_key: true
+      - name: xmrig_avg_time_seconds
+        path: '{.results.avg_time}'
+        help: Average time between shares
+        valuetype: gauge
+        allow_missing_key: true
+      - name: xmrig_connection_uptime_seconds
+        path: '{.connection.uptime}'
+        help: Time connected to the pool
+        valuetype: gauge
+        allow_missing_key: true
+      - name: xmrig_connection_ping_ms
+        path: '{.connection.ping}'
+        help: Pool connection latency in milliseconds
+        valuetype: gauge
+        allow_missing_key: true
+      - name: xmrig_connection_failures
+        path: '{.connection.failures}'
+        help: Pool connection failures
+        valuetype: counter
+        allow_missing_key: true
+      - name: xmrig_paused
+        path: '{.paused}'
+        help: Whether XMRig is paused (1) or mining (0)
+        valuetype: gauge
+        allow_missing_key: true
+
+  monerod:
+    headers:
+      Content-Type: application/json
+    body:
+      content: |
+        {"jsonrpc":"2.0","id":"0","method":"get_info"}
+    metrics:
+      - name: monerod_height
+        path: '{.result.height}'
+        help: Current monerod height
+        valuetype: gauge
+        allow_missing_key: true
+      - name: monerod_target_height
+        path: '{.result.target_height}'
+        help: Monero network target height
+        valuetype: gauge
+        allow_missing_key: true
+      - name: monerod_synchronized
+        path: '{.result.synchronized}'
+        help: Whether monerod is synchronized (1) or not (0)
+        valuetype: gauge
+        allow_missing_key: true
+      - name: monerod_tx_pool_size
+        path: '{.result.tx_pool_size}'
+        help: Transactions in the monerod mempool
+        valuetype: gauge
+        allow_missing_key: true
+      - name: monerod_incoming_connections
+        path: '{.result.incoming_connections_count}'
+        help: Incoming monerod P2P connections
+        valuetype: gauge
+        allow_missing_key: true
+      - name: monerod_outgoing_connections
+        path: '{.result.outgoing_connections_count}'
+        help: Outgoing monerod P2P connections
+        valuetype: gauge
+        allow_missing_key: true
+      - name: monerod_difficulty
+        path: '{.result.difficulty}'
+        help: Current Monero network difficulty
+        valuetype: gauge
+        allow_missing_key: true
+      - name: monerod_database_size_bytes
+        path: '{.result.database_size}'
+        help: Size of the monerod database
+        valuetype: gauge
+        allow_missing_key: true
+      - name: monerod_free_space_bytes
+        path: '{.result.free_space}'
+        help: Free space on the monerod data volume
+        valuetype: gauge
+        allow_missing_key: true
+      - name: monerod_uptime_seconds
+        path: '{.result.uptime}'
+        help: monerod uptime
+        valuetype: gauge
+        allow_missing_key: true
+
+  p2pool_stratum:
+    metrics:
+      - name: p2pool_stratum_hashrate_15m
+        path: '{.hashrate_15m}'
+        help: P2Pool stratum hashrate over 15 minutes
+        valuetype: gauge
+        allow_missing_key: true
+      - name: p2pool_stratum_hashrate_1h
+        path: '{.hashrate_1h}'
+        help: P2Pool stratum hashrate over 1 hour
+        valuetype: gauge
+        allow_missing_key: true
+      - name: p2pool_stratum_hashrate_24h
+        path: '{.hashrate_24h}'
+        help: P2Pool stratum hashrate over 24 hours
+        valuetype: gauge
+        allow_missing_key: true
+      - name: p2pool_stratum_total_hashes
+        path: '{.total_hashes}'
+        help: Total hashes submitted to P2Pool
+        valuetype: counter
+        allow_missing_key: true
+      - name: p2pool_stratum_total_stratum_shares
+        path: '{.total_stratum_shares}'
+        help: Total stratum shares submitted to P2Pool
+        valuetype: counter
+        allow_missing_key: true
+      - name: p2pool_stratum_shares_found
+        path: '{.shares_found}'
+        help: Sidechain shares found
+        valuetype: counter
+        allow_missing_key: true
+      - name: p2pool_stratum_shares_failed
+        path: '{.shares_failed}'
+        help: Sidechain shares failed
+        valuetype: counter
+        allow_missing_key: true
+      - name: p2pool_stratum_average_effort_percent
+        path: '{.average_effort}'
+        help: Average P2Pool share effort in percent
+        valuetype: gauge
+        allow_missing_key: true
+      - name: p2pool_stratum_current_effort_percent
+        path: '{.current_effort}'
+        help: Current P2Pool share effort in percent
+        valuetype: gauge
+        allow_missing_key: true
+      - name: p2pool_stratum_connections
+        path: '{.connections}'
+        help: P2Pool stratum connections
+        valuetype: gauge
+        allow_missing_key: true
+      - name: p2pool_stratum_incoming_connections
+        path: '{.incoming_connections}'
+        help: P2Pool stratum incoming connections
+        valuetype: gauge
+        allow_missing_key: true
+      - name: p2pool_stratum_block_reward_share_percent
+        path: '{.block_reward_share_percent}'
+        help: Expected P2Pool block reward share in percent
+        valuetype: gauge
+        allow_missing_key: true
+
+  p2pool_pool:
+    metrics:
+      - name: p2pool_pool_hashrate
+        path: '{.pool_statistics.hashRate}'
+        help: P2Pool sidechain total hashrate
+        valuetype: gauge
+        allow_missing_key: true
+      - name: p2pool_pool_miners
+        path: '{.pool_statistics.miners}'
+        help: Miners in the P2Pool PPLNS window
+        valuetype: gauge
+        allow_missing_key: true
+      - name: p2pool_pool_total_hashes
+        path: '{.pool_statistics.totalHashes}'
+        help: Total P2Pool hashes
+        valuetype: counter
+        allow_missing_key: true
+      - name: p2pool_pool_last_block_found
+        path: '{.pool_statistics.lastBlockFound}'
+        help: Height of the last P2Pool block found
+        valuetype: gauge
+        allow_missing_key: true
+      - name: p2pool_pool_total_blocks_found
+        path: '{.pool_statistics.totalBlocksFound}'
+        help: Total P2Pool blocks found
+        valuetype: counter
+        allow_missing_key: true
+      - name: p2pool_pool_pplns_weight
+        path: '{.pool_statistics.pplnsWeight}'
+        help: Current P2Pool PPLNS weight
+        valuetype: gauge
+        allow_missing_key: true
+      - name: p2pool_pool_pplns_window_size
+        path: '{.pool_statistics.pplnsWindowSize}'
+        help: P2Pool PPLNS window size
+        valuetype: gauge
+        allow_missing_key: true
+      - name: p2pool_pool_sidechain_difficulty
+        path: '{.pool_statistics.sidechainDifficulty}'
+        help: P2Pool sidechain difficulty
+        valuetype: gauge
+        allow_missing_key: true
+      - name: p2pool_pool_sidechain_height
+        path: '{.pool_statistics.sidechainHeight}'
+        help: P2Pool sidechain height
+        valuetype: gauge
+        allow_missing_key: true

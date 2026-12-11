@@ -66,6 +66,11 @@ spec:
             - monero
             - --cpu-priority
             - "0"
+            - --http-enabled
+            - --http-host
+            - 127.0.0.1
+            - --http-port
+            - "8080"
             - --print-time
             - "60"
             - --no-color
@@ -82,3 +87,32 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+        # Converts the local XMRig HTTP API to Prometheus metrics. The API is
+        # bound to 127.0.0.1 and only this pod can reach it.
+        - name: metrics
+          image: quay.io/prometheuscommunity/json-exporter:v0.8.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - --config.file=/etc/json-exporter/config.yml
+            - --web.listen-address=:7979
+          ports:
+            - name: metrics
+              containerPort: 7979
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: exporter-config
+              mountPath: /etc/json-exporter
+              readOnly: true
+      volumes:
+        - name: exporter-config
+          configMap:
+            name: mining-json-exporter

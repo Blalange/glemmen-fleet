@@ -137,6 +137,22 @@ The node must expose the restricted RPC and a ZMQ publisher
 expands the RBD image and the ext4 filesystem online. No pod recreation is
 needed.
 
+## Monitoring
+
+Each pod has a small `json-exporter` sidecar that converts the local service
+API to Prometheus metrics:
+
+- XMRig's HTTP API is enabled on `127.0.0.1:8080` (`/1/summary`).
+- P2Pool writes its JSON data API to an `emptyDir`; a BusyBox `httpd` sidecar
+  serves `pool/stats` and `local/stratum` on localhost.
+- monerod's restricted RPC (`get_info`) is queried on localhost.
+
+The metrics are scraped by the `xmrig`, `monerod` and `p2pool` PodMonitors in
+`flux/monitoring/resources/servicemonitors/mining.yaml`. The **Monero Mining**
+dashboard is in the Grafana **Mining** folder. It shows hashrate, shares,
+P2Pool stratum/sidechain stats, monerod sync and connections, pod restarts,
+CPU/memory, the chain volume and the `nvme-rbd` pool usage.
+
 ## P2Pool chain
 
 The default main chain is used (10-second sidechain blocks). For a small

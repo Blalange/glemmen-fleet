@@ -5,8 +5,8 @@ Downloads dashboard JSON files into the Grafana dashboards directory. The
 Kustomization's configMapGenerator turns them into ConfigMaps labelled
 grafana_dashboard: "1", so no YAML is generated here. Dashboards that are
 maintained by hand (cluster-specs, disk-health, the Flux dashboards, the
-Ceph dashboards, and the trimmed YugabyteDB dashboard) are not listed in
-DASHBOARDS and are left untouched.
+Ceph dashboards, the Monero Mining dashboard, and the trimmed YugabyteDB
+dashboard) are not listed in DASHBOARDS and are left untouched.
 
 The Ceph dashboards were forked from the upstream Ceph mixin and now carry
 local fixes: every query deduplicates series by ceph_daemon/pool_id so it

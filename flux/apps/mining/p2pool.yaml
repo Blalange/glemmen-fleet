@@ -125,6 +125,9 @@ spec:
             - 0.0.0.0:37889
             - --data-dir
             - /home/p2pool
+            - --data-api
+            - /home/p2pool/api
+            - --local-api
             - --out-peers
             - "32"
             - --in-peers
@@ -166,7 +169,63 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /home/p2pool
+            - name: api
+              mountPath: /home/p2pool/api
+        # P2Pool writes its JSON data API under /home/p2pool/api. Serve the
+        # files on localhost so the json-exporter sidecar can read them.
+        - name: api
+          image: docker.io/library/busybox:1.38.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - exec httpd -f -p 8080 -h /home/p2pool/api
+          ports:
+            - name: api
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: 5m
+              memory: 8Mi
+            limits:
+              memory: 16Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: api
+              mountPath: /home/p2pool/api
+              readOnly: true
+        - name: metrics
+          image: quay.io/prometheuscommunity/json-exporter:v0.8.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - --config.file=/etc/json-exporter/config.yml
+            - --web.listen-address=:7979
+          ports:
+            - name: metrics
+              containerPort: 7979
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: exporter-config
+              mountPath: /etc/json-exporter
+              readOnly: true
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: p2pool-data-ceph
+        - name: api
+          emptyDir: {}
+        - name: exporter-config
+          configMap:
+            name: mining-json-exporter
