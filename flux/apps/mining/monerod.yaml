@@ -15,7 +15,8 @@
 # the RWO volume.
 #
 # Only the restricted RPC and ZMQ ports are exposed inside the cluster; the
-# full RPC and P2P ports stay unexposed. P2Pool only needs the restricted RPC.
+# full RPC stays unexposed. The P2P port gets its own LoadBalancer below so it
+# can be forwarded from the router without exposing RPC/ZMQ.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -51,6 +52,31 @@ spec:
     - name: zmq
       port: 18083
       targetPort: zmq
+---
+# Monero P2P port on the shared MetalLB VIP. Forward TCP 18080 to
+# 192.168.6.99 on the router; the full/restricted RPC and ZMQ ports remain
+# cluster-internal.
+apiVersion: v1
+kind: Service
+metadata:
+  name: monerod-p2p
+  labels:
+    app.kubernetes.io/name: monerod-p2p
+    app.kubernetes.io/instance: mining
+    app.kubernetes.io/part-of: mining
+  annotations:
+    metallb.io/loadBalancerIPs: "192.168.6.99"
+    metallb.io/allow-shared-ip: glemmen-vip
+spec:
+  type: LoadBalancer
+  selector:
+    app.kubernetes.io/name: monerod
+    app.kubernetes.io/instance: mining
+  ports:
+    - name: p2p
+      port: 18080
+      targetPort: p2p
+      protocol: TCP
 ---
 apiVersion: apps/v1
 kind: Deployment

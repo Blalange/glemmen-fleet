@@ -566,7 +566,8 @@ stats, monerod sync/connections, pod resources and the nvme-rbd/chain volume
 usage; the metrics come from json-exporter sidecars scraped by the mining
 PodMonitors. See [`apps/mining/README.md`](apps/mining/README.md) for
 first-start checks, the wallet, P2P connectivity and how to point P2Pool at an
-existing node.
+existing node. monerod's P2P port is published at `192.168.6.99:18080` for
+router port-forwarding.
 
 ## NetBox
 

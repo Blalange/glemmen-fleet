@@ -161,11 +161,16 @@ payouts. They are mutually exclusive; add one to the P2Pool args if desired.
 
 ## P2P connectivity
 
+monerod's P2P port is published on the shared MetalLB VIP by the
+`monerod-p2p` LoadBalancer Service (`192.168.6.99:18080`). Forward TCP 18080 to
+`192.168.6.99` on the router to accept inbound Monero peers. The RPC and ZMQ
+ports remain cluster-internal.
+
 The P2Pool P2P port `37889` is only a ClusterIP Service today. P2Pool still
 finds outbound peers, so mining works, but inbound peers improve sidechain
 sync and propagation. To publish it, forward TCP 37889 to `192.168.6.99` on
 UniFi and expose the Service with MetalLB (sharing the VIP, like the volunteer
-services). monerod's P2P port `18080` is not exposed either.
+services).
 
 ## Upgrades
 
