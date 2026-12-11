@@ -66,6 +66,10 @@ spec:
             - monero
             - --cpu-priority
             - "0"
+            # glemmen60's two-NUMA Opteron cannot bind RandomX memory without
+            # CAP_SYS_NICE (not allowed by the baseline Pod Security policy),
+            # so disable NUMA support there; single-NUMA nodes are unaffected.
+            - --randomx-no-numa
             - --http-enabled
             - --http-host
             - 127.0.0.1
