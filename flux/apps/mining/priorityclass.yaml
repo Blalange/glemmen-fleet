@@ -1,0 +1,13 @@
+# Lowest-priority class for the miner. This does not set the CPU share (the
+# 10m CPU request on the XMRig DaemonSet does that); it only makes the miner
+# the first workload to be evicted or preempted when a node is under pressure.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: mining-low
+value: -100
+globalDefault: false
+preemptionPolicy: Never
+description: >-
+  Opportunistic CPU mining. Runs only with spare capacity and yields to every
+  normal workload.

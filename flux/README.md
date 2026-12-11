@@ -30,7 +30,7 @@ flux/
 ├── ingress/                    Traefik HelmRelease + values
 ├── monitoring/                 kube-prometheus-stack, Thanos, smartctl-exporter, idrac-exporter, network-mesh, unpoller
 ├── logging/                    Loki (single replica) and the Alloy log collector
-└── apps/                       Kustomization objects, Homepage, NetBox + inventory sync, ntopng, media stack, SFTPGo, Minecraft servers (Radar), Windows Server VM
+└── apps/                       Kustomization objects, Homepage, NetBox + inventory sync, ntopng, media stack, SFTPGo, Minecraft servers (Radar), Monero mining (XMRig/P2Pool/monerod), Windows Server VM
 ```
 
 The application manifests themselves stay in the repository root (`colibri/`,
@@ -548,6 +548,22 @@ WebTunnel bridge at 45%, the upstream network is filtering Tor relay
 destinations rather than the cluster services; check the ISP/UniFi threat
 settings before changing the manifests.
 
+## Monero mining
+
+`apps/mining` runs XMRig on every node as a DaemonSet, connected to a single
+in-cluster P2Pool stratum endpoint. P2Pool pays shares directly to the wallet
+`486ip4Bz8HigxM8NycTJTuE3qRAHdmWCpWgwQPc3urNdbA4NANFRU24MnHHeZ4oa1cYX8AKMAkK1Liy9oYD7NK1XHUxnUcS`
+and merge-mines the Monero main chain against a local pruned `monerod` on
+`glemmen80` (150 GiB `nvme-rbd`, ~105 GiB database in late 2026, expandable
+online). The first chain sync takes a day or more.
+
+The miner has no CPU limit. A 10m CPU request gives it a very low CFS weight,
+and XMRig runs at idle nice (`--cpu-priority=0`), so it uses idle cores at full
+speed but yields to normal workloads. A `mining-low` PriorityClass makes the
+pods first in line for eviction. See
+[`apps/mining/README.md`](apps/mining/README.md) for first-start checks, the
+wallet, P2P connectivity and how to point P2Pool at an existing node.
+
 ## NetBox
 
 `apps/netbox` runs NetBox at <https://netbox.glem.men> as a read-only
@@ -579,6 +595,7 @@ role passwords are in `yugabyte-auth` (`yugabyte` namespace) and `grafana-db`
 - `infrastructure` + `rook-ceph` + `metallb-pool` -> `sftpgo` (SFTPGo WebDAV/SFTP on CephFS)
 - `infrastructure` + `rook-ceph` -> `artex` (ARTEX and its dedicated PostgreSQL)
 - `infrastructure` + `rook-ceph` -> `bokami` (Bokami book reader)
+- `infrastructure` + `rook-ceph` -> `mining` (XMRig, P2Pool and pruned monerod)
 - `cert-manager-issuers` -> `cert-manager-certificates` -> `ingress` (Traefik)
 - `infrastructure` + `rook-ceph` -> `monitoring` (kube-prometheus-stack -> Thanos) -> `monitoring-dashboards` / `monitoring-alerts`
 - `monitoring` -> `logging` (Loki -> Alloy)

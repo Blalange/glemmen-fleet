@@ -1,0 +1,84 @@
+# XMRig on every node, pointed at the in-cluster P2Pool stratum endpoint.
+# P2Pool ignores the XMRig wallet field; payouts go to the --wallet address on
+# the P2Pool Deployment.
+#
+# CPU policy:
+#   * No CPU limit. XMRig runs every mining thread at full speed whenever the
+#     node is otherwise idle.
+#   * requests.cpu: 10m is the only throttle. Kubernetes turns that into a very
+#     low CFS weight, so under contention normal workloads get the CPU first.
+#   * --cpu-priority=0 puts the process at idle nice (19) as a second layer of
+#     deference on kernels where nice still matters.
+#   * priorityClassName mining-low makes the DaemonSet pods the first to be
+#     evicted/preempted, without changing the CPU share.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: xmrig
+  labels:
+    app.kubernetes.io/name: xmrig
+    app.kubernetes.io/instance: mining
+    app.kubernetes.io/part-of: mining
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: xmrig
+      app.kubernetes.io/instance: mining
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: xmrig
+        app.kubernetes.io/instance: mining
+        app.kubernetes.io/part-of: mining
+    spec:
+      priorityClassName: mining-low
+      # Control-plane nodes are tainted; mine on them too.
+      tolerations:
+        - operator: Exists
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        # The official XMRig image's `mining` user is 100:101. Set it
+        # explicitly: kubelet cannot verify runAsNonRoot from a non-numeric
+        # image USER.
+        runAsUser: 100
+        runAsGroup: 101
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: xmrig
+          # Pin the newest official XMRig image; the 6.27.0 release does not
+          # have an official Docker tag yet.
+          image: docker.io/xmrig/xmrig:6.26.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - -o
+            - p2pool.mining.svc.cluster.local:3333
+            - -u
+            - x
+            - -p
+            - x
+            - --coin
+            - monero
+            - --cpu-priority
+            - "0"
+            - --print-time
+            - "60"
+            - --no-color
+          resources:
+            requests:
+              # Deliberately tiny: this is the CPU priority knob on cgroup v2.
+              cpu: 10m
+              memory: 512Mi
+            limits:
+              # No CPU limit. The memory cap covers the ~2 GiB RandomX dataset
+              # per NUMA node plus XMRig overhead.
+              memory: 6Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

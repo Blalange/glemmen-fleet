@@ -14,6 +14,7 @@ resources:
   - homepage.yaml
   - media.yaml
   - minecraft.yaml
+  - mining.yaml
   - netbird.yaml
   - netbox-inventory.yaml
   - netbox.yaml

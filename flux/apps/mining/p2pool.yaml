@@ -1,0 +1,172 @@
+# P2Pool payout node. P2Pool merge-mines the Monero main chain and pays pool
+# shares directly to the wallet below; there is no pool wallet or custody.
+# XMRig on every node connects to the `p2pool` Service on port 3333.
+#
+# P2Pool's P2P port is not published through the router yet: the node still
+# finds peers outbound, so it mines, but forwarding TCP 37889 to 192.168.6.99
+# would improve connectivity. See README.md.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: p2pool-data-ceph
+  labels:
+    app.kubernetes.io/name: p2pool
+    app.kubernetes.io/instance: mining
+    app.kubernetes.io/part-of: mining
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: fast-rbd
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: p2pool
+  labels:
+    app.kubernetes.io/name: p2pool
+    app.kubernetes.io/instance: mining
+    app.kubernetes.io/part-of: mining
+spec:
+  selector:
+    app.kubernetes.io/name: p2pool
+    app.kubernetes.io/instance: mining
+  ports:
+    - name: stratum
+      port: 3333
+      targetPort: stratum
+    - name: p2p
+      port: 37889
+      targetPort: p2p
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: p2pool
+  labels:
+    app.kubernetes.io/name: p2pool
+    app.kubernetes.io/instance: mining
+    app.kubernetes.io/part-of: mining
+spec:
+  replicas: 1
+  # One sidechain cache and one stratum endpoint: keep it simple.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: p2pool
+      app.kubernetes.io/instance: mining
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: p2pool
+        app.kubernetes.io/instance: mining
+        app.kubernetes.io/part-of: mining
+    spec:
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - glemmen80
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        # The image creates its p2pool user as 1001:1001.
+        runAsUser: 1001
+        runAsGroup: 1001
+        runAsNonRoot: true
+        fsGroup: 1001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # monerod opens the restricted RPC before it finishes syncing. Wait for
+        # the socket so P2Pool does not restart while the daemon initialises.
+        - name: wait-for-monerod
+          image: docker.io/library/busybox:1.38.0
+          command:
+            - sh
+            - -c
+            - until nc -w 2 monerod 18089 </dev/null; do echo "waiting for monerod"; sleep 5; done
+          resources:
+            requests:
+              cpu: 5m
+              memory: 8Mi
+            limits:
+              memory: 16Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: p2pool
+          image: ghcr.io/sethforprivacy/p2pool:v4.18.1
+          imagePullPolicy: IfNotPresent
+          args:
+            - --host
+            - monerod
+            - --rpc-port
+            - "18089"
+            - --zmq-port
+            - "18083"
+            - --wallet
+            - 486ip4Bz8HigxM8NycTJTuE3qRAHdmWCpWgwQPc3urNdbA4NANFRU24MnHHeZ4oa1cYX8AKMAkK1Liy9oYD7NK1XHUxnUcS
+            - --stratum
+            - 0.0.0.0:3333
+            - --p2p
+            - 0.0.0.0:37889
+            - --data-dir
+            - /home/p2pool
+            - --out-peers
+            - "32"
+            - --in-peers
+            - "32"
+            - --addpeers
+            - 65.21.227.114:37889,node.sethforprivacy.com:37889
+            - --no-upnp
+            - --loglevel
+            - "3"
+            - --no-color
+            - --no-log-file
+          ports:
+            - name: stratum
+              containerPort: 3333
+            - name: p2p
+              containerPort: 37889
+          readinessProbe:
+            tcpSocket:
+              port: stratum
+            # P2Pool may spend several minutes syncing the sidechain before
+            # the stratum socket appears. Readiness only gates the Service
+            # endpoints; there is deliberately no liveness probe that could
+            # restart the sync.
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 40
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              # P2Pool allocates a ~2 GiB RandomX dataset unless --light-mode
+              # is used; leave room for the cache and logs.
+              memory: 4Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /home/p2pool
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: p2pool-data-ceph

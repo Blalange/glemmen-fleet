@@ -176,3 +176,8 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: auto-netviz
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mining

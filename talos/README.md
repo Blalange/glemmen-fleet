@@ -162,7 +162,9 @@ Ceph consumes raw block devices; the former Talos user volumes are gone.
 The CMR OSDs are the whole disks on glemmen60 and glemmen130/150/160/170/180. The NVMe OSDs
 are the `r-nvme-osd` partitions created by `RawVolumeConfig` on every
 control-plane node and glemmen250; `EPHEMERAL` is capped at 100 GiB to leave
-room.
+room. On the 500 GB NVMe disks of glemmen130 and glemmen150 the OSD partition
+has no `maxSize` and `grow: true`, so it expands into the remaining space; the
+smaller NVMe disks keep a 140 GiB OSD partition.
 
 The former data disks (`hdd1`/`hdd2` on glemmen60/glemmen80 and `smr1` on
 glemmen160/glemmen170) are unmounted and available for reuse. Do not recreate

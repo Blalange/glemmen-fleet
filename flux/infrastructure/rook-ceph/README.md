@@ -62,10 +62,19 @@ and would fight the autoscaler.
 ## NVMe layout
 
 Every control-plane node and glemmen250 keeps a 100 GiB `EPHEMERAL` partition
-and exposes the remaining space as the `r-nvme-osd` raw partition (capped at
-140 GiB). The partition is created by Talos `VolumeConfig`/`RawVolumeConfig`;
-the matching `/dev/disk/by-partlabel/r-nvme-osd` device is added explicitly to
-the CephCluster.
+and exposes the remaining space as the `r-nvme-osd` raw partition. On
+glemmen130 and glemmen150 (500 GB NVMe) the partition has no `maxSize` and
+grows to fill the rest of the disk; the smaller NVMe disks on glemmen160,
+glemmen170, glemmen180 and glemmen250 are capped at 140 GiB. The partition is
+created by Talos `VolumeConfig`/`RawVolumeConfig`; the matching
+`/dev/disk/by-partlabel/r-nvme-osd` device is added explicitly to the
+CephCluster.
+
+Growing an existing `r-nvme-osd` partition does not necessarily grow the
+BlueStore block device. After the Talos apply, check `ceph osd df`; restart a
+single OSD to make it re-read the device, and if it still reports the old size,
+use `ceph-bluestore-tool bluefs-bdev-expand --path /var/lib/ceph/osd/ceph-<id>`
+with that OSD stopped. Do one OSD at a time so the pool stays available.
 
 ## `bulk-rbd` and `bulk-fs`
 

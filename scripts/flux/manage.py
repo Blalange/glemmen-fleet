@@ -34,6 +34,7 @@ APP_KUSTOMIZATIONS = (
     "frigate",
     "homepage",
     "homepage-assets",
+    "mining",
     "panel",
     "unifi",
     "volunteer",

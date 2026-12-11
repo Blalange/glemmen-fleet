@@ -1,0 +1,162 @@
+# Monero mining
+
+`flux/apps/mining` runs a small, opportunistic Monero mining stack:
+
+```text
+XMRig DaemonSet (every node) --stratum--> p2pool Service:3333
+                                             |
+                                             +-- restricted RPC :18089 --> monerod (glemmen80)
+                                             +-- ZMQ :18083 ------------/
+```
+
+- **XMRig** runs on every node as a DaemonSet. It connects to the single
+  in-cluster P2Pool stratum endpoint; P2Pool ignores the XMRig wallet field.
+- **P2Pool** is the payout node. It merge-mines the Monero main chain and pays
+  shares directly to the wallet below. There is no pool wallet and no custody.
+- **monerod** is a local pruned Monero node on the `nvme-rbd` Ceph tier.
+  P2Pool needs a synced daemon with ZMQ publishing; using a public node would
+  make the setup depend on an unreachable third party and trust its block
+  templates. The pruned database was about 105 GiB in late 2026, so the PVC
+  starts at 150 GiB and can be expanded in place later. The 500 GB NVMe disks
+  on `glemmen130` and `glemmen150` are configured to expose the rest of the
+  disk as Ceph OSDs, which gives the pool the headroom for this claim (the
+  other nodes keep 140 GiB OSD partitions).
+
+## Wallet
+
+P2Pool pays to:
+
+```text
+486ip4Bz8HigxM8NycTJTuE3qRAHdmWCpWgwQPc3urNdbA4NANFRU24MnHHeZ4oa1cYX8AKMAkK1Liy9oYD7NK1XHUxnUcS
+```
+
+The address is public on P2Pool. Do not put a seed or view key in this
+repository.
+
+## CPU policy
+
+The miner deliberately has **no CPU limit**:
+
+- `requests.cpu: 10m` is the entire throttle. Kubernetes converts the request
+  into a very low CFS weight, so under contention normal workloads get the CPU
+  first. When the node is idle, XMRig can still use every core.
+- XMRig runs with `--cpu-priority=0`, i.e. idle nice (19), as a second layer of
+  deference.
+- `priorityClassName: mining-low` (`value: -100`, `preemptionPolicy: Never`)
+  makes the mining pods the first to be evicted or preempted when a node comes
+  under memory or scheduling pressure. This does not change the CPU share; the
+  10m request does that.
+
+The 6 GiB memory limit covers the RandomX dataset (~2 GiB per NUMA node) plus
+XMRig overhead. It is a memory cap only, not a CPU cap.
+
+## Capacity order
+
+The `nvme-rbd` pool currently has about 180 GiB available, and a 150 GiB RF2
+volume consumes roughly 300 GiB of raw space. Roll out the updated Talos config
+to `glemmen130` and `glemmen150` first so their `r-nvme-osd` partitions grow into
+the rest of the 500 GB NVMe disks, then let the Ceph OSDs pick up the new space,
+and only then reconcile the 150 GiB claim. Creating the claim first would take
+the pool close to the `nearfull` threshold.
+
+The Talos change is in `talos/nodes/glemmen130.yaml` and
+`talos/nodes/glemmen150.yaml`: the OSD `RawVolumeConfig` has `grow: true` and no
+`maxSize`, so the partition expands to fill the disk after the 100 GiB
+`EPHEMERAL` volume. Regenerate the configs, then use `update` for these
+already-installed nodes (`apply` is only for a node booted in maintenance mode):
+
+```sh
+./scripts/talos/gen-config.py
+./scripts/talos/manage.py update glemmen130 --dry-run
+./scripts/talos/manage.py update glemmen130
+./scripts/talos/manage.py update glemmen150
+```
+
+The dry-run diff is the full machine config and includes secrets; do not paste
+it into a ticket or chat. Update the control-plane nodes one at a time so etcd
+keeps quorum.
+
+If an OSD does not report the larger size afterwards, restart that OSD once so
+BlueStore re-reads the device; do one OSD at a time.
+
+## First start
+
+1. The `monerod-data-ceph` PVC is provisioned (150 GiB, `nvme-rbd`, RF2).
+2. `monerod` syncs the pruned chain. The first sync takes a day or more; the
+   pod is Ready as soon as the restricted RPC listens, not when the chain is
+   fully synced.
+3. `p2pool` waits for the RPC socket, then syncs the sidechain (usually 5-10
+   minutes once monerod is caught up).
+4. XMRig keeps retrying the stratum connection until P2Pool is available.
+
+Useful checks:
+
+```sh
+kubectl -n mining get pods -o wide
+kubectl -n mining logs deploy/monerod -f
+kubectl -n mining logs deploy/p2pool -f
+kubectl -n mining logs ds/xmrig -f
+```
+
+monerod's `--log-level=0` keeps the log quiet during sync. Query the
+restricted RPC with a throwaway curl pod (the monerod image has no curl/jq):
+
+```sh
+kubectl -n mining run monerod-status --rm -i --restart=Never \
+  --image=curlimages/curl:8.24.0 -- \
+  curl -s http://monerod:18089/json_rpc \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":"0","method":"get_info"}'
+```
+
+The response includes `height`, `target_height` and `synchronized`; pipe it
+through `jq` locally for readability.
+
+## Using an existing Monero node
+
+If the cluster later gets a dedicated monerod, delete `monerod.yaml` from the
+Kustomization (and its PVC after keeping a backup if needed) and change the
+P2Pool args:
+
+```yaml
+- --host
+- <existing-monerod-service>
+- --rpc-port
+- "18089"
+- --zmq-port
+- "18083"
+```
+
+The node must expose the restricted RPC and a ZMQ publisher
+(`--zmq-pub=tcp://0.0.0.0:18083`).
+
+## Expanding the chain volume
+
+`nvme-rbd` has `allowVolumeExpansion: true`. When the pruned chain approaches
+150 GiB, raise `spec.resources.requests.storage` on `monerod-data-ceph`; Rook
+expands the RBD image and the ext4 filesystem online. No pod recreation is
+needed.
+
+## P2Pool chain
+
+The default main chain is used (10-second sidechain blocks). For a small
+hashrate, `--mini` (37888) or `--nano` (37890) gives more frequent, smaller
+payouts. They are mutually exclusive; add one to the P2Pool args if desired.
+
+## P2P connectivity
+
+The P2Pool P2P port `37889` is only a ClusterIP Service today. P2Pool still
+finds outbound peers, so mining works, but inbound peers improve sidechain
+sync and propagation. To publish it, forward TCP 37889 to `192.168.6.99` on
+UniFi and expose the Service with MetalLB (sharing the VIP, like the volunteer
+services). monerod's P2P port `18080` is not exposed either.
+
+## Upgrades
+
+- P2Pool is pinned to `ghcr.io/sethforprivacy/p2pool:v4.18.1`.
+- monerod is pinned to `ghcr.io/sethforprivacy/simple-monerod:v0.18.5.5`.
+- XMRig is pinned to the official `docker.io/xmrig/xmrig:6.26.0` image (the
+  6.27.0 release did not have an official tag at the time of writing).
+
+P2Pool and Monero have network upgrades; update both together. P2Pool v4.16
+and newer include an important security fix.

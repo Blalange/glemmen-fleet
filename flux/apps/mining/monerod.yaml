@@ -1,0 +1,163 @@
+# Pruned Monero daemon for P2Pool.
+#
+# P2Pool needs a synced monerod with the ZMQ publisher enabled. The chain is
+# pruned (~105 GiB in late 2026) and lives on the NVMe `nvme-rbd` tier. The
+# volume starts at 150 GiB; it can be expanded in place later because the
+# storage class allows online expansion.
+#
+# Capacity note: before this claim is reconciled, grow the r-nvme-osd
+# partitions on glemmen130/glemmen150 (talos/nodes/*.yaml) and let the Ceph
+# OSDs use the new space. A 150 GiB RF2 volume consumes ~300 GiB raw, and the
+# current nvme-rbd pool only has ~180 GiB available; creating the claim first
+# would take the pool to the nearfull threshold.
+#
+# The daemon prefers glemmen80 (192 GB RAM) but can move to another node with
+# the RWO volume.
+#
+# Only the restricted RPC and ZMQ ports are exposed inside the cluster; the
+# full RPC and P2P ports stay unexposed. P2Pool only needs the restricted RPC.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: monerod-data-ceph
+  labels:
+    app.kubernetes.io/name: monerod
+    app.kubernetes.io/instance: mining
+    app.kubernetes.io/part-of: mining
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: nvme-rbd
+  resources:
+    requests:
+      storage: 150Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: monerod
+  labels:
+    app.kubernetes.io/name: monerod
+    app.kubernetes.io/instance: mining
+    app.kubernetes.io/part-of: mining
+spec:
+  selector:
+    app.kubernetes.io/name: monerod
+    app.kubernetes.io/instance: mining
+  ports:
+    - name: rpc-restricted
+      port: 18089
+      targetPort: rpc-restricted
+    - name: zmq
+      port: 18083
+      targetPort: zmq
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: monerod
+  labels:
+    app.kubernetes.io/name: monerod
+    app.kubernetes.io/instance: mining
+    app.kubernetes.io/part-of: mining
+spec:
+  replicas: 1
+  # One database and one RWO volume: never run two daemons at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: monerod
+      app.kubernetes.io/instance: mining
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: monerod
+        app.kubernetes.io/instance: mining
+        app.kubernetes.io/part-of: mining
+    spec:
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - glemmen80
+      terminationGracePeriodSeconds: 120
+      # Run as the image's monero user (1000) directly so the entrypoint never
+      # runs a recursive chown over the 100+ GiB database on every start.
+      # fsGroup makes the fresh RBD volume writable by that user.
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: monerod
+          image: ghcr.io/sethforprivacy/simple-monerod:v0.18.5.5
+          imagePullPolicy: IfNotPresent
+          args:
+            - --prune-blockchain
+            - --p2p-bind-ip=0.0.0.0
+            - --p2p-bind-port=18080
+            - --rpc-restricted-bind-ip=0.0.0.0
+            - --rpc-restricted-bind-port=18089
+            - --zmq-pub=tcp://0.0.0.0:18083
+            - --no-igd
+            - --enable-dns-blocklist
+            - --ban-list=/home/monero/ban_list.txt
+            - --out-peers=32
+            - --in-peers=16
+            - --add-priority-node=p2pmd.xmrvsbeast.com:18080
+            - --add-priority-node=nodes.hashvault.pro:18080
+            - --log-level=0
+          ports:
+            - name: p2p
+              containerPort: 18080
+            - name: rpc
+              containerPort: 18081
+            - name: zmq
+              containerPort: 18083
+            - name: rpc-restricted
+              containerPort: 18089
+          readinessProbe:
+            tcpSocket:
+              port: rpc-restricted
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 6
+          livenessProbe:
+            tcpSocket:
+              port: rpc-restricted
+            # Very forgiving: a liveness restart would throw away days of
+            # initial sync, so only act after ten uninterrupted minutes of a
+            # non-listening RPC.
+            initialDelaySeconds: 300
+            periodSeconds: 60
+            failureThreshold: 10
+          resources:
+            requests:
+              cpu: 500m
+              memory: 2Gi
+            limits:
+              # No CPU limit: syncing and serving blocks can burst. The memory
+              # cap keeps a misbehaving daemon from evicting the rest of the
+              # node.
+              memory: 8Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /home/monero/.bitmonero
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: monerod-data-ceph

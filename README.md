@@ -101,16 +101,20 @@ The 1xx nodes have two onboard 1 Gbit/s NICs. glemmen130/150/160 add a four-port
 The CMR disks are dedicated whole-disk Ceph OSDs. The remaining data disks are
 unmounted:
 
-| Node | System disk | Data storage |
-|------|-------------|--------------|
-| 130 | NVMe | sda+sdb: CMR Ceph OSDs (`cmr`); NVMe: raw Ceph OSD (`nvme`); sdc: SMR, unused |
-| 150 | NVMe | sda: CMR Ceph OSD; NVMe: raw Ceph OSD (`nvme`); sdb: SMR, unused |
-| 160 | nvme0n1 | sda: CMR Ceph OSD; NVMe: raw Ceph OSD (`nvme`); sdb: SMR, unused |
-| 170 | nvme0n1 | sda: CMR Ceph OSD; NVMe: raw Ceph OSD (`nvme`); sdb: SMR, unused |
-| 180 | nvme0n1 | sda: CMR Ceph OSD; NVMe: raw Ceph OSD (`nvme`) |
-| 250 | 250 GB NVMe | 100 GiB EPHEMERAL + 140 GiB raw Ceph OSD (`nvme`) |
-| 80 | sda | sdb/sdc: unmounted |
-| 60 | sda | sdb–sdg: 6 × 2 TB CMR Ceph OSDs (`cmr`) |
+| Node | System disk | Data storage                                                                  |
+| ---- | ----------- | ----------------------------------------------------------------------------- |
+| 130  | NVMe        | sda+sdb: CMR Ceph OSDs (`cmr`); NVMe: raw Ceph OSD (`nvme`); sdc: SMR, unused |
+| 150  | NVMe        | sda: CMR Ceph OSD; NVMe: raw Ceph OSD (`nvme`); sdb: SMR, unused              |
+| 160  | nvme0n1     | sda: CMR Ceph OSD; NVMe: raw Ceph OSD (`nvme`); sdb: SMR, unused              |
+| 170  | nvme0n1     | sda: CMR Ceph OSD; NVMe: raw Ceph OSD (`nvme`); sdb: SMR, unused              |
+| 180  | nvme0n1     | sda: CMR Ceph OSD; NVMe: raw Ceph OSD (`nvme`)                                |
+| 250  | 250 GB NVMe | 100 GiB EPHEMERAL + 140 GiB raw Ceph OSD (`nvme`)                             |
+| 80   | sda         | sdb/sdc: unmounted                                                            |
+| 60   | sda         | sdb–sdg: 6 × 2 TB CMR Ceph OSDs (`cmr`)                                       |
+
+On `glemmen130` and `glemmen150` the 500 GB NVMe OSD partition has no `maxSize`
+and fills the space left after the 100 GiB `EPHEMERAL` volume; the other nodes
+keep 140 GiB NVMe OSD partitions.
 
 Ceph volume snapshots and off-cluster backups are not configured. The media
 library is re-downloadable, but the Calibre catalogue and Calibre-Web
