@@ -114,7 +114,14 @@ spec:
 
               (
                 while kill -0 "$tc_pid" 2>/dev/null; do
-                  maxutil=$(ceph osd df -f json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(max(n["utilization"] for n in d["nodes"]))' 2>/dev/null || echo 0)
+                  if ! maxutil=$(ceph --name client.cephfs-transcoder \
+                      --keyring /etc/ceph/ceph.client.cephfs-transcoder.keyring \
+                      osd df -f json 2>/dev/null \
+                      | python3 -c 'import json,sys; d=json.load(sys.stdin); print(max(n["utilization"] for n in d["nodes"]))'); then
+                    echo "osd-monitor: failed to read osd df; retrying"
+                    sleep 120
+                    continue
+                  fi
                   echo "osd-monitor: max utilization ${maxutil}% (stop at ${OSD_STOP_PCT}%)"
                   if python3 -c "import sys; sys.exit(0 if float('$maxutil') >= float('$OSD_STOP_PCT') else 1)"; then
                     echo "osd-monitor: threshold reached; sending SIGTERM to transcoder"

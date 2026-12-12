@@ -644,7 +644,8 @@ Prerequisites:
   automatically for a CephFS EC data pool). The Ceph pool is `cephfs-tempbulk`.
 - A CephX user with the `p` capability, because the transcoder sets file
   layouts. `client.cephfs-transcoder` has been created with
-  `mds allow rwp`, `mon allow r` and `osd allow rw tag cephfs data=*`.
+  `mds allow rwp`, `mon allow r`, `mgr allow r` (the Job reads
+  `ceph osd df` for its safety threshold) and `osd allow rw tag cephfs data=*`.
 - The user's key must be a legacy `aes` key. Ceph 20 creates `aes256k` keys
   (`Ag...`) by default, and the kernel client rejects them as
   `secret is not valid base64`. Rotate once and expect
