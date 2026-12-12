@@ -351,9 +351,16 @@ cephFileSystems:
             # The CMR OSDs already carry 131-146 PGs each. 128 EC PGs adds
             # ~64 PGs/OSD and keeps the cluster under mon_max_pg_per_osd=250;
             # 256 would put it over while the 512-PG fast pool is still
-            # present. Raise this after the media migration has emptied
-            # cephfs-fast and its PGs have merged.
+            # present. Keep this pool fixed at 128 PGs rather than letting
+            # the autoscaler raise it into the limit. Rook creates the pool
+            # with one PG, so pg_num and pgp_num must be raised explicitly
+            # before pg_num_min can be set. Raise these together after the
+            # media migration has emptied cephfs-fast and its PGs have
+            # merged.
+            pg_num: "128"
+            pgp_num: "128"
             pg_num_min: "128"
+            pg_num_max: "128"
         - name: nvme
           failureDomain: host
           replicated:

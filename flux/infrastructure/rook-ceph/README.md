@@ -69,8 +69,17 @@ of 512 and 128 PGs respectively. The PG autoscaler still owns the actual
 `pg_num`/`pgp_num`; the floors keep the placement granularity near 16 GiB per
 CephFS PG and 8 GiB per RGW PG, so the upmap balancer can use the glemmen60
 headroom instead of moving 66 GiB at a time. Do not set `pg_num`/`pgp_num`
-directly in the Rook CRs: Rook re-applies pool parameters on every reconcile
+directly on those pools: Rook re-applies pool parameters on every reconcile
 and would fight the autoscaler.
+
+`cephfs-tempbulk` is the exception: it is fixed at 128 PGs with
+`pg_num`, `pgp_num`, `pg_num_min` and `pg_num_max` all set to 128. Each EC PG
+uses six chunks, so 128 PGs adds about 64 PGs per CMR OSD and keeps the total
+under `mon_max_pg_per_osd=250`; 256 would exceed it while `cephfs-fast` still
+has its 512 PGs. Rook creates an EC pool with one PG, which is why the fixed
+`pg_num`/`pgp_num` are in the CR: `pg_num_min=128` cannot be applied until
+`pg_num` is at least 128. Raise all four together after the media migration has
+emptied `cephfs-fast`.
 
 ## NVMe layout
 
