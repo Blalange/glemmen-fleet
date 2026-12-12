@@ -630,6 +630,14 @@ walk is in progress; restart them after the final sweep to make sure they
 reopen the new files. The transcoder also skips files that are open for write
 or younger than `min_age_days`, so a sweep can run while they are live.
 
+> **Run the transcoder close to the cluster.** The walk reads and rewrites
+> about 9.5 TiB of data, and an EC 4+2 write sends roughly 1.5x the file size
+> to the OSDs. Do not run it from a laptop, over the internet/VPN, or from a
+> workstation with a slow link. Use a host on the same `192.168.6.0/24`
+> network as the mons/OSDs (ideally a cluster node's LAN) or a pod in the
+> cluster. A local mount on a low-bandwidth machine is fine for read-only
+> inspection, not for the migration.
+
 Prerequisites:
 
 - `tempbulk` exists in Ceph, with `allow_ec_overwrites=true` (Rook sets this
@@ -637,9 +645,10 @@ Prerequisites:
 - A CephX user with the `p` capability, because the transcoder sets file
   layouts. `client.cephfs-transcoder` has been created with
   `mds allow rwp`, `mon allow r` and `osd allow rw tag cephfs data=*`.
-- A host that can reach the Ceph mons/OSDs on `192.168.6.0/24`, with
+- A high-bandwidth host on the `192.168.6.0/24` network with
   `ceph-common`/`ceph-fuse` installed. The examples use the kernel client as
-  root. `scripts/mount-cephfs.py` documents the client dependency.
+  root. `scripts/mount-cephfs.py` documents the client dependency, but its
+  mount is for inspection: the migration must not run over a slow uplink.
 - The upstream transcoder:
   `git clone https://github.com/anthonyeleven/vcephfs_transcoder`.
 
