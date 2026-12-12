@@ -734,7 +734,6 @@ the walk sees both sides of each hardlink:
 sudo /root/vcephfs_transcoder/vcephfs_transcoder.py \
   --config /root/tc_cephfs.conf --tmpdir /mnt/cephfs/tmp \
   --target-pool cephfs-tempbulk --source-pool cephfs-fast \
-  --rados-name cephfs-transcoder \
   --dry-run --max-files 20 --max-size 1G \
   "$media/media" "$media/downloads"
 ```
@@ -748,7 +747,6 @@ sudo systemd-run --unit tc-tempbulk-small -p TimeoutStopSec=1h \
   /root/vcephfs_transcoder/vcephfs_transcoder.py \
   --config /root/tc_cephfs.conf --tmpdir /mnt/cephfs/tmp \
   --target-pool cephfs-tempbulk --source-pool cephfs-fast \
-  --rados-name cephfs-transcoder \
   --max-size 8G --log-file /root/tc-tempbulk-small.log --log-rotate-size 4 \
   "$media/media" "$media/downloads" "$media/ytdl-sub"
 ```
