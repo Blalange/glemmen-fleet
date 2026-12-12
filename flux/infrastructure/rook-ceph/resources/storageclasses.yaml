@@ -50,6 +50,35 @@ reclaimPolicy: Retain
 allowVolumeExpansion: true
 volumeBindingMode: Immediate
 ---
+# Temporary capacity CephFS tier backed by the EC 4+2 data pool on the CMR
+# OSDs. The filesystem metadata pool (`cephfs-metadata`) stays on the RF2 NVMe
+# tier; CephFS metadata pools are per-filesystem, not per-data-pool.
+# New volumes get a subvolume whose layout points at `cephfs-tempbulk`.
+# This class is temporary: the glemmen80 24x12TB disks will get a separate
+# `bulk` tier later. Do not reuse the `tempbulk` name for that tier.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: tempbulk
+provisioner: rook-ceph.cephfs.csi.ceph.com
+parameters:
+  clusterID: rook-ceph
+  fsName: cephfs
+  # Ceph pool name: the `tempbulk` data pool in the `cephfs` CephFilesystem,
+  # prefixed by Rook with the filesystem name.
+  pool: cephfs-tempbulk
+  csi.storage.k8s.io/provisioner-secret-name: rook-csi-cephfs-provisioner
+  csi.storage.k8s.io/provisioner-secret-namespace: rook-ceph
+  csi.storage.k8s.io/controller-expand-secret-name: rook-csi-cephfs-provisioner
+  csi.storage.k8s.io/controller-expand-secret-namespace: rook-ceph
+  csi.storage.k8s.io/controller-publish-secret-name: rook-csi-cephfs-provisioner
+  csi.storage.k8s.io/controller-publish-secret-namespace: rook-ceph
+  csi.storage.k8s.io/node-stage-secret-name: rook-csi-cephfs-node
+  csi.storage.k8s.io/node-stage-secret-namespace: rook-ceph
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: Immediate
+---
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:

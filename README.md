@@ -89,14 +89,14 @@ The 1xx nodes have two onboard 1 Gbit/s NICs. glemmen130/150/160 add a four-port
 ### Storage
 
 > **Ceph storage is live.** Rook Ceph provides `fast-rbd`/`fast-fs` on the
-> CMR disks of glemmen130/150/160/170/180 and `nvme-rbd`/`nvme-fs` on the raw
-> NVMe partitions of glemmen130/150/160/170/180/250, plus the `fast` RGW
-> object store. The media library, Thanos blocks, Loki logs and YugabyteDB data
-> live on Ceph;
-> SeaweedFS has been removed. `bulk-rbd`/`bulk-fs` and the bulk RGW pools are
-> deferred until `glemmen80` receives its 24 × 12 TB disks and external SAS
-> HBA. The Ceph dashboard is at <https://ceph.glem.men>. See
-> `flux/infrastructure/rook-ceph/README.md`.
+> CMR disks of glemmen60/130/150/160/170/180, `tempbulk` (EC 4+2) on the same
+> CMR OSDs, and `nvme-rbd`/`nvme-fs` on the raw NVMe partitions of
+> glemmen130/150/160/170/180/250, plus the `fast` RGW object store. The media
+> library, Thanos blocks, Loki logs and YugabyteDB data live on Ceph;
+> SeaweedFS has been removed. `tempbulk` is temporary: `bulk-rbd`/`bulk-fs`
+> and the bulk RGW pools are deferred until `glemmen80` receives its
+> 24 × 12 TB disks and external SAS HBA. The Ceph dashboard is at
+> <https://ceph.glem.men>. See `flux/infrastructure/rook-ceph/README.md`.
 
 The CMR disks are dedicated whole-disk Ceph OSDs. The remaining data disks are
 unmounted:
@@ -123,7 +123,7 @@ cluster, but there is no off-site copy yet.
 
 Prometheus only retains the most recent metrics locally (15 GiB, see `retentionSize`). The Thanos side in `flux/monitoring/thanos/` uploads blocks to the `thanos` bucket in the Ceph RGW object store (`rook-ceph`), compacts and downsamples them, and exposes the history through a dedicated Grafana data source.
 
-The media stack uses a 9.8 TiB CephFS `ReadWriteMany` volume, `media-data-ceph`, mounted at `/data` by Jellyfin, Sonarr, Radarr, qBittorrent, Calibre-Web and Shelfmark, and at `/media` by ytdl-sub. It lives on the `fast-fs` class (`cephfs-fast`, RF2 on the CMR OSDs). The migration copied the qBittorrent downloads and the existing Hærry Pot movie; the rest of the media library was re-imported from `/data/downloads` by Radarr and Sonarr as hardlinks, so it is present under `/data/media` without duplicating Ceph data. The claim was grown from 2.3 TiB for the ytdl-sub NRK archive and later media growth; the original library is still about 2.0 TiB. The book pipeline uses `/data/books/calibre` (Calibre-Web library) and `/data/books/ingest` (Shelfmark downloads) on the same claim. A PVC resize only raises the CephFS quota, so the `fast-fs` pool needs the physical space; move it to `bulk-fs` when glemmen80 has its disks. See `flux/apps/media/README.md`.
+The media stack uses a 9.8 TiB CephFS `ReadWriteMany` volume, `media-data-ceph`, mounted at `/data` by Jellyfin, Sonarr, Radarr, qBittorrent, Calibre-Web and Shelfmark, and at `/media` by ytdl-sub. The claim stays on the `fast-fs` class (`cephfs-fast`, RF2 on the CMR OSDs) while large media files migrate in place to the temporary EC 4+2 `tempbulk` class (`cephfs-tempbulk`); small sidecars and `/data/books` stay on the replicated pool. The migration copied the qBittorrent downloads and the existing Hærry Pot movie; the rest of the media library was re-imported from `/data/downloads` by Radarr and Sonarr as hardlinks, so it is present under `/data/media` without duplicating Ceph data. The claim was grown from 2.3 TiB for the ytdl-sub NRK archive and later media growth; the original library is still about 2.0 TiB. The book pipeline uses `/data/books/calibre` (Calibre-Web library) and `/data/books/ingest` (Shelfmark downloads) on the same claim. A PVC resize only raises the CephFS quota, so the pool holding the data needs the physical space; see the staging runbook in `flux/apps/media/README.md`.
 
 Ceph RGW is exposed in-cluster at `rook-ceph-rgw-fast.rook-ceph.svc.cluster.local:80`. The `thanos` and `loki` buckets and their users are managed by Rook; the access keys are copied into the hand-created `thanos-objstore-config` and `loki-s3` Secrets in `monitoring`, not stored in Git.
 

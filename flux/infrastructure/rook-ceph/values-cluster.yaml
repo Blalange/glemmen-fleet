@@ -19,8 +19,10 @@
 # Deferred deliberately:
 #   - the glemmen80 1 TB disks and the SMR disks on
 #     glemmen130/150/160/170 are unmounted and not yet used by Ceph.
-#   - bulk-rbd/bulk-fs and the bulk RGW pools: glemmen80 has not received the
+#   - bulk-rbd, bulk-fs and the bulk RGW pools: glemmen80 has not received the
 #     24x12TB disks or the external SAS HBA yet. The fast RGW below is live.
+#     The CephFS `cephfs-tempbulk` EC 4+2 data pool is the temporary CMR
+#     capacity target until that tier exists.
 #
 # Rook uses explicit device paths and never `useAllDevices`; only add devices
 # that are unmounted.
@@ -288,9 +290,12 @@ cephBlockPools:
     storageClass:
       enabled: false
 
-# One CephFilesystem with the fast and NVMe data pools. `fast-fs` and
-# `nvme-fs` select the corresponding pool; the bulk pool is added when the
-# glemmen80 disks exist.
+# One CephFilesystem with the fast, tempbulk (EC 4+2) and NVMe data pools.
+# `fast-fs`, `tempbulk` and `nvme-fs` select the corresponding pool. The
+# tempbulk pool is erasure coded on the CMR OSDs; the filesystem metadata pool
+# stays on the NVMe OSDs because a CephFS metadata pool is per-filesystem.
+# `tempbulk` is deliberately not called `bulk`: the glemmen80 24x12TB disks
+# will get their own `bulk` device class and pools later.
 cephFileSystems:
   - name: cephfs
     spec:
@@ -325,6 +330,30 @@ cephFileSystems:
             # glemmen60 headroom. Keep the autoscaler in charge of pg_num, but
             # raise its floor to 512 PGs (~16 GiB/PG).
             pg_num_min: "512"
+        - name: tempbulk
+          # Temporary CMR capacity tier until the glemmen80 `bulk` class
+          # exists. Keep the name distinct from that future pool.
+          failureDomain: osd
+          deviceClass: cmr
+          # Rook creates the EC profile and CRUSH rule for a new pool and
+          # automatically sets allow_ec_overwrites, which CephFS requires.
+          # Do not set enableCrushUpdates here: the update path builds a
+          # replicated CRUSH rule even for an EC pool.
+          erasureCoded:
+            dataChunks: 4
+            codingChunks: 2
+          parameters:
+            # EC 4+2 can lose two chunks and remain readable, and one chunk
+            # and remain writable. With failureDomain: osd a host failure can
+            # take more than two chunks on glemmen60 (six OSDs), so this
+            # protects against OSD loss, not whole-host loss.
+            min_size: "5"
+            # The CMR OSDs already carry 131-146 PGs each. 128 EC PGs adds
+            # ~64 PGs/OSD and keeps the cluster under mon_max_pg_per_osd=250;
+            # 256 would put it over while the 512-PG fast pool is still
+            # present. Raise this after the media migration has emptied
+            # cephfs-fast and its PGs have merged.
+            pg_num_min: "128"
         - name: nvme
           failureDomain: host
           replicated:

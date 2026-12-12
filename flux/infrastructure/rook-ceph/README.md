@@ -37,13 +37,26 @@ cluster.
 
 | StorageClass | Type | Backing | Protection |
 |---|---|---|---|
-| `fast-rbd` | RBD | CMR disks on glemmen130/150/160/170/180 | RF2, `failureDomain: host`, `min_size: 1` |
-| `fast-fs` | CephFS | same CMR disks, data pool `cephfs-fast` | RF2, `failureDomain: host` |
+| `fast-rbd` | RBD | CMR OSDs on glemmen60/130/150/160/170/180 | RF2, `failureDomain: host`, `min_size: 1` |
+| `fast-fs` | CephFS | same CMR OSDs, data pool `cephfs-fast` | RF2, `failureDomain: osd` |
+| `tempbulk` | CephFS | same CMR OSDs, data pool `cephfs-tempbulk` | EC 4+2 (`k=4`, `m=2`), `failureDomain: osd` |
 | `nvme-rbd` | RBD | raw NVMe partitions on glemmen130/150/160/170/180/250 | RF2, `failureDomain: host`, `min_size: 1` |
 | `nvme-fs` | CephFS | same NVMe OSDs, data pool `cephfs-nvme` | RF2, `failureDomain: host` |
 | `ceph-bucket` | RGW/OBC | fast RGW buckets | RF2 on the CMR OSDs |
 
-- CephFS metadata pool `cephfs-metadata` is on the same CMR OSDs.
+- CephFS metadata pool `cephfs-metadata` is on the NVMe OSDs, RF2 with
+  `failureDomain: host`. Metadata pools are per-filesystem, so all data pools
+  in `cephfs` share it; only file data lands on the CMR tier.
+- `tempbulk` is EC 4+2 rather than RF2: it uses 1.5x raw space for file data
+  instead of 2x. Rook sets `allow_ec_overwrites` automatically. EC also writes
+  full stripes, so keep small or write-heavy files on `fast-fs`. It is a
+  temporary CMR tier; the glemmen80 24x12TB disks will get a separate `bulk`
+  class later.
+- With `failureDomain: osd`, EC 4+2 tolerates any two OSD failures but not
+  necessarily a whole glemmen60 failure: glemmen60 holds six of the twelve
+  CMR OSDs, so one host failure can take out more than two chunks of a PG.
+  `failureDomain: host` would survive that, but would leave the six glemmen60
+  OSDs underused because the other five CMR hosts have one OSD each.
 - Rook schedules three mons and two mgrs; OSDs are explicitly selected, never
   `useAllDevices`.
 - The toolbox is enabled:
@@ -76,20 +89,29 @@ single OSD to make it re-read the device, and if it still reports the old size,
 use `ceph-bluestore-tool bluefs-bdev-expand --path /var/lib/ceph/osd/ceph-<id>`
 with that OSD stopped. Do one OSD at a time so the pool stays available.
 
-## `bulk-rbd` and `bulk-fs`
+## `tempbulk` and the glemmen80 tier
+
+`tempbulk` is defined on the existing CMR OSDs as an EC 4+2 data pool in the
+`cephfs` filesystem. It is the temporary target for the media library
+migration; see `flux/apps/media/README.md` for the file-by-file transcoder
+runbook and the capacity math. Creating it did not require glemmen80.
 
 glemmen80 has not received the 24 × 12 TB disks or the external SAS HBA yet.
 When they are installed:
 
 - Add the 24 disks as `deviceClass: bulk`.
-- Add the `bulk` data pool to the existing `cephfs` filesystem and expose
-  `bulk-fs` with `pool: cephfs-bulk`.
 - Add the `bulk-rbd` erasure-coded RBD pool (8+2, `failureDomain: osd`) and
   expose `bulk-rbd` with `pool: bulk-rbd-metadata`, `dataPool: bulk-rbd`.
-- Set `min_size: "9"` and `allow_ec_overwrites: "true"` on the EC data pools.
+- Add a separate EC 8+2 data pool `bulk` on the new disks to the existing
+  `cephfs` filesystem and expose it as `bulk-fs`. The CMR EC pool stays
+  `tempbulk`; it is intentionally not called `bulk` so the two tiers do not
+  collide. Drain `tempbulk` back to `cephfs-fast` or remove it once the media
+  library has moved to the glemmen80 tier.
+- Set `min_size: "9"` and `allow_ec_overwrites: "true"` on the EC 8+2 data
+  pools.
 
-Until then the media library stays on `fast-fs` and Frigate recordings stay on
-`fast-rbd`.
+Until then the media library migrates to the CMR `cephfs-tempbulk` pool and
+Frigate recordings stay on `fast-rbd`.
 
 ## Ceph RGW
 
@@ -132,13 +154,16 @@ kubectl -n rook-ceph exec -it deploy/rook-ceph-tools -- ceph df detail
 kubectl -n rook-ceph exec -it deploy/rook-ceph-tools -- ceph fs status
 kubectl -n rook-ceph get cephfilesystem cephfs
 kubectl -n rook-ceph get cephobjectstore fast cephobjectstoreuser
-kubectl get storageclass fast-rbd fast-fs nvme-rbd nvme-fs ceph-bucket
+kubectl get storageclass fast-rbd fast-fs tempbulk nvme-rbd nvme-fs ceph-bucket
 ```
 
 ## Next steps
 
-1. Wait for the rebalance to reach `active+clean`.
-2. Add the glemmen80 24 × 12 TB disks, the `bulk` EC pools and `bulk-rbd` /
-   `bulk-fs` classes; move the media library and RGW to the bulk tier.
+1. Migrate the media library from `cephfs-fast` to `cephfs-tempbulk` with the
+   transcoder runbook in `flux/apps/media/README.md`. The transcoder rewrites
+   one file at a time, so it needs only per-file scratch space and frees raw
+   capacity as it goes.
+2. Add the glemmen80 24 × 12 TB disks and the `bulk-rbd` EC 8+2 pool; move the
+   RGW to the new bulk tier.
 3. Decide whether the unmounted CMR/SMR disks are reused for Ceph or retired,
    and wipe them before reuse.

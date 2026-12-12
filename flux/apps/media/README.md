@@ -577,21 +577,221 @@ The media library is `media-data-ceph`, a 10000Gi (about 9.8TiB)
 `ReadWriteMany` claim on the `fast-fs` StorageClass. It was grown from 2300Gi
 for the ytdl-sub NRK archive and the later media growth. The book library and
 CWA ingest folder live under `/data/books` on the same claim, so they share this
-quota. The CephFS data pool is `cephfs-fast` on the CMR OSDs in
-glemmen130/glemmen150, replicated twice with `failureDomain: host` and
-`min_size: 1`. The original library still uses about 2.0TiB. A PVC resize only
-raises the CephFS quota, so the `fast-fs` pool must have the physical space. If
-it does not, move the claim to `bulk-fs` as soon as the glemmen80 disks are
-available instead of filling the CMR OSDs.
+quota. The CephFS data pool is `cephfs-fast` on the CMR OSDs, replicated twice
+with `failureDomain: osd` and `min_size: 1`. It currently holds about 9.5TiB of
+stored data (the media library plus other `fast-fs` volumes). A PVC resize only
+raises the CephFS quota, so the `fast-fs` pool must have the physical space.
 
-The migration copied the qBittorrent downloads and the existing Hærry Pot
-movie with rsync, verified the file sizes and skipped unreadable source files.
-The media Deployments were then switched to `media-data-ceph`; the old
+The temporary capacity tier is `tempbulk`, an EC 4+2 (`k=4`, `m=2`) data pool
+on the same CMR OSDs, attached to the same `cephfs` filesystem. The
+StorageClass is also `tempbulk`; the actual Ceph pool is `cephfs-tempbulk`. It
+is intentionally not called `bulk`, because the glemmen80 24 × 12 TB disks
+will get a separate `bulk`/`bulk-fs` tier later. EC uses 1.5x raw space instead
+of 2x for RF2. The filesystem metadata pool remains `cephfs-metadata` on the
+NVMe OSDs with RF2 and `failureDomain: host`; CephFS metadata pools are
+per-filesystem, so a separate RF2/OSD metadata pool on CMR would require a
+second filesystem and a second MDS. The existing filesystem is what makes a
+low-space, in-place migration possible.
+
+With `failureDomain: osd`, `tempbulk` tolerates any two OSD failures but not
+necessarily a whole glemmen60 failure: glemmen60 holds six of the twelve CMR
+OSDs, so one host failure can take out more than two chunks of a PG. A
+host-level EC pool would survive that, but would leave the six glemmen60 OSDs
+underused because the other five CMR hosts have one OSD each. That is the
+capacity/durability trade-off; the media library is re-downloadable and this
+is the temporary tier.
+
+### Capacity math
+
+`cephfs-fast` holds about 9.5TiB stored, which is about 19TiB raw at RF2. EC
+4+2 stores the same logical data in about 14.25TiB raw, so a completed
+migration should free roughly **4.75TiB** of CMR raw capacity. The catch is
+that a normal full copy needs the destination data before the source is
+deleted: another ~14.25TiB raw. The CMR tier has only ~1.6TiB free (92.77%
+used), so **do not use `pv-migrate`, `rsync` or `cp` for this migration**. It
+will fill the cluster.
+
+The CephFS transcoder instead copies one file at a time, verifies it, and
+atomically renames the new inode over the old path. Scratch space is only about
+1.5x the file currently being copied. The largest media file is currently a
+~92GB remux, so its EC copy is ~138GB, spread over the CMR OSDs (~12GB per
+OSD on average). That fits in the current free space, but the fullest CMR OSD
+is at ~94.6% and Ceph's `full_ratio` is 95%, so **do not start with the
+largest files**. A 92GB copy adds ~12GB to the fullest OSD before the old RF2
+copy is unlinked and can trip the full flag. The staged passes below free
+space with smaller files first.
+
+### Migrating to `tempbulk`
+
+This is an online, path-preserving migration. Jellyfin can keep serving reads.
+qBittorrent, Sonarr and Radarr should be stopped or paused for the first
+passes so they do not hold old inodes open or import new hardlinks while the
+walk is in progress; restart them after the final sweep to make sure they
+reopen the new files. The transcoder also skips files that are open for write
+or younger than `min_age_days`, so a sweep can run while they are live.
+
+Prerequisites:
+
+- `tempbulk` exists in Ceph, with `allow_ec_overwrites=true` (Rook sets this
+  automatically for a CephFS EC data pool). The Ceph pool is `cephfs-tempbulk`.
+- A CephX user with the `p` capability, because the transcoder sets file
+  layouts. `client.cephfs-transcoder` has been created with
+  `mds allow rwp`, `mon allow r` and `osd allow rw tag cephfs data=*`.
+- A host that can reach the Ceph mons/OSDs on `192.168.6.0/24`, with
+  `ceph-common`/`ceph-fuse` installed. The examples use the kernel client as
+  root. `scripts/mount-cephfs.py` documents the client dependency.
+- The upstream transcoder:
+  `git clone https://github.com/anthonyeleven/vcephfs_transcoder`.
+
+Mount the filesystem root with the transcoder user. Get the FSID and mon
+addresses from the cluster, and put the key in a root-only keyring:
+
+```sh
+kubectl -n rook-ceph exec deploy/rook-ceph-tools -- \
+  ceph auth get client.cephfs-transcoder | \
+  sudo tee /etc/ceph/ceph.client.cephfs-transcoder.keyring >/dev/null
+sudo chmod 600 /etc/ceph/ceph.client.cephfs-transcoder.keyring
+
+# FSID and mon endpoints:
+kubectl -n rook-ceph get cephcluster rook-ceph \
+  -o jsonpath='{.status.ceph.fsid}'
+kubectl -n rook-ceph get configmap rook-ceph-mon-endpoints \
+  -o jsonpath='{.data.data}'
+```
+
+Write a minimal `/etc/ceph/ceph.conf` for the transcoder's second CephFS
+session, then mount the filesystem root:
+
+```sh
+sudo tee /etc/ceph/ceph.conf >/dev/null <<EOF
+[global]
+fsid = <fsid>
+mon_host = <mon1>,<mon2>,<mon3>
+auth_client_required = cephx
+EOF
+
+sudo mkdir -p /mnt/cephfs
+sudo mount -t ceph \
+  "cephfs-transcoder@<fsid>.cephfs=/" /mnt/cephfs \
+  -o "mon_addr=<mon1>,<mon2>,<mon3>,secretfile=/etc/ceph/ceph.client.cephfs-transcoder.keyring,noatime"
+```
+
+Resolve the media subvolume path, then put it in a shell variable:
+
+```sh
+pv=$(kubectl -n media get pvc media-data-ceph -o jsonpath='{.spec.volumeName}')
+subvol=$(kubectl get pv "$pv" -o jsonpath='{.spec.csi.volumeAttributes.subvolumePath}')
+media=/mnt/cephfs${subvol}
+test -d "$media/downloads" && test -d "$media/media"
+```
+
+Install the transcoder and make its config on local disk (never inside
+CephFS). The runbook runs it as root through systemd:
+
+```sh
+sudo git clone https://github.com/anthonyeleven/vcephfs_transcoder \
+  /root/vcephfs_transcoder
+cd /root/vcephfs_transcoder
+sudo ./vcephfs_transcoder.py --print-config-example cephfs \
+  | sudo tee /root/tc_cephfs.conf >/dev/null
+sudoedit /root/tc_cephfs.conf
+```
+
+Set these keys in `/root/tc_cephfs.conf` (the rest can stay at their defaults):
+
+```ini
+min_age_days = 2
+min_size = 16777216
+threads = 1
+```
+
+`min_size = 16MiB` keeps subtitles, NFO/JPG sidecars and the small Calibre
+database on the replicated pool. `min_age_days = 2` leaves active downloads and
+fresh imports alone. `threads = 1` limits the peak double-write while free
+space is tight; raise it after the first pass.
+
+Make a staging directory on the replicated source pool, outside the tree being
+walked:
+
+```sh
+sudo mkdir -p /mnt/cephfs/tmp
+```
+
+Dry-run a few small files first. A dry run still copies and verifies, but
+replaces nothing. Pass both the media and downloads roots in one invocation so
+the walk sees both sides of each hardlink:
+
+```sh
+sudo /root/vcephfs_transcoder/vcephfs_transcoder.py \
+  --config /root/tc_cephfs.conf --tmpdir /mnt/cephfs/tmp \
+  --target-pool cephfs-tempbulk --source-pool cephfs-fast \
+  --rados-name cephfs-transcoder \
+  --dry-run --max-files 20 --max-size 1G \
+  "$media/media" "$media/downloads"
+```
+
+Then run staged passes. Start below 8GiB so each file frees more RF2 space
+than its EC copy consumes; after the small files, the fullest CMR OSD should
+have enough headroom for the 32GiB and larger files:
+
+```sh
+sudo systemd-run --unit tc-tempbulk-small -p TimeoutStopSec=1h \
+  /root/vcephfs_transcoder/vcephfs_transcoder.py \
+  --config /root/tc_cephfs.conf --tmpdir /mnt/cephfs/tmp \
+  --target-pool cephfs-tempbulk --source-pool cephfs-fast \
+  --rados-name cephfs-transcoder \
+  --max-size 8G --log-file /root/tc-tempbulk-small.log --log-rotate-size 4 \
+  "$media/media" "$media/downloads" "$media/ytdl-sub"
+```
+
+Watch `ceph df`, `ceph osd df tree` and the log. The log prints a `Progress:`
+line each minute. The fullest CMR OSD must stay below the 95% `full_ratio`; if
+it approaches that, `systemctl stop tc-tempbulk-small` lets in-flight copies
+finish. Do not start a second transcoder on the same filesystem.
+
+Once the small pass has freed space, run the same command without `--max-size`
+(or with `--max-size 32G` first if the fullest OSD still has less than about
+30GB above its starting point). The transcoder skips files already on the
+target, so each pass is idempotent. Pass the media roots explicitly so
+`/data/books` stays on the replicated pool; always pass `media` and `downloads`
+together so hardlinks are not split.
+
+A file with links outside the walked roots is deferred forever and logged as
+`Deferring ... link(s) left`; add the missing root or leave it on `cephfs-fast`.
+After the final sweep, stop qBittorrent/Sonarr/Radarr once and start them again
+so they drop any old inodes, then verify a sample with `du`/`stat` and play a
+few titles in Jellyfin.
+
+New files written by qBittorrent or the *arr apps after the pass land on
+`cephfs-fast` again. Either run the same command as a periodic sweep (the
+`--target-pool` mode is idempotent) or set `ceph.dir.layout.pool` on subtrees
+that are almost entirely large media:
+
+```sh
+setfattr -n ceph.dir.layout.pool -v cephfs-tempbulk \
+  "$media/media/movies" "$media/media/tv" "$media/ytdl-sub"
+```
+
+New small files under those subtrees will also land on EC, so only do this
+where the large-file bytes outweigh the small files. Do not point `/data` or
+`/data/books` at EC: the Calibre database and the small sidecars are better on
+the replicated pool. The existing `media-data-ceph` claim remains on the
+`fast-fs` StorageClass; CephFS layouts are per-file, so the class name does not
+dictate where the data lives. New claims that should start on EC can use the
+`tempbulk` class.
+
+When the glemmen80 24 × 12TB disks and SAS HBA are installed, add them as a
+separate `bulk` device class and a new EC 8+2 data pool, and expose it under a
+new `bulk`/`bulk-fs` class. Do not reuse the `tempbulk` name for that tier.
+
+The original migration copied the qBittorrent downloads and the existing Hærry
+Pot movie with rsync, verified the file sizes and skipped unreadable source
+files. The media Deployments were then switched to `media-data-ceph`; the old
 SeaweedFS cluster and its volumes were removed once the copy was verified.
-Media is re-downloadable and is not backed up off cluster; Ceph RF2 protects
-against a single OSD or host failure. The Calibre catalogue (`metadata.db`) and
-the CWA configuration are not re-downloadable and have no off-cluster backup
-yet; back them up before rebuilding the book volumes.
+Media is re-downloadable and is not backed up off cluster. The Calibre
+catalogue (`metadata.db`) and the CWA configuration are not re-downloadable and
+have no off-cluster backup yet; back them up before rebuilding the book
+volumes.
 
 ### Library import and hardlinks
 
@@ -626,10 +826,8 @@ Some old SeaweedFS EC volumes had corrupt metadata and could not be read; the
 rsync job logs those files and skips them. Re-download them through qBittorrent
 if the corresponding media is still wanted.
 
-When the 24 × 12TB disks and SAS HBA are installed in glemmen80, add the bulk
-CephFS pool and move this claim to `bulk-fs`. Check the pool's free space
-before growing the fast-tier claim again; the current 10000Gi claim is the last
-planned increase on `fast-fs` until the bulk pool exists.
+The CMR `tempbulk` EC 4+2 pool is the temporary capacity tier; use the runbook
+above rather than waiting for glemmen80. Do not keep growing `fast-fs`.
 
 ## Errored downloads
 

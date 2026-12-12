@@ -194,9 +194,11 @@ the later media growth; the original library is still about 2.0TiB. The
 migration copied the qBittorrent downloads and the existing Hærry Pot movie; the
 rest of the library was re-imported from `/data/downloads` by Radarr and Sonarr
 as hardlinks, so it is present under `/data/media` without duplicating Ceph
-data. Move the claim to `bulk-fs` when glemmen80 has its disks. See
-[`apps/media/README.md`](../apps/media/README.md) for the secrets, CephFS
-migration, Authentik provider setup, book pipeline and first-run steps.
+data. The claim stays on `fast-fs`; large media files move in place to the
+temporary EC 4+2 `tempbulk` pool, while small files and `/data/books` stay on
+the replicated pool. See [`apps/media/README.md`](../apps/media/README.md) for
+the secrets, CephFS migration, Authentik provider setup, book pipeline and
+first-run steps.
 
 - **Databases:** all media apps use SQLite on their Ceph RBD config volumes,
   except the Calibre catalogue, which is `/data/books/calibre/metadata.db` on

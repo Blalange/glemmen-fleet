@@ -7,7 +7,9 @@
 # re-imported from `/data/downloads` by Radarr and Sonarr as hardlinks, so
 # downloads and media share the same data. The book stack uses `/data/books`:
 # Calibre-Web keeps its library in `books/calibre` and Shelfmark writes into
-# `books/ingest`. Move it to `bulk-fs` when glemmen80 has its 24×12 TB disks.
+# `books/ingest`. The claim stays on `fast-fs`; large media files migrate in
+# place to the EC 4+2 `cephfs-tempbulk` pool, while `/data/books` and small files
+# stay on the replicated pool. See README.md.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

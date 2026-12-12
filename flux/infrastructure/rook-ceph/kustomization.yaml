@@ -1,6 +1,7 @@
 # Rook Ceph.
 #
-# The `fast` CMR tier (glemmen130/150/160/170/180) and the `nvme` tier
+# The `fast` CMR tier (glemmen60/130/150/160/170/180), the `cephfs-tempbulk`
+# EC 4+2 data pool on the same OSDs, and the `nvme` tier
 # (glemmen130/150/160/170/180/250) are live. `bulk-rbd`/`bulk-fs` plus the
 # bulk RGW move wait for the 24x12TB disks and HBA in glemmen80. See README.md
 # for details.
