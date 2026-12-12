@@ -1,0 +1,150 @@
+# One-off CephFS pool migration Job for the media library.
+#
+# This file is deliberately NOT listed in kustomization.yaml. It is an
+# operational tool, not part of the reconciled media stack. Apply it by hand
+# after creating the cephfs-transcoder Secret and the vcephfs-transcoder-script
+# ConfigMap described in README.md.
+#
+# Change MAX_SIZE (and optionally MAX_FILES for a canary) for each pass, then:
+#
+#   kubectl -n media delete job tc-tempbulk --ignore-not-found
+#   kubectl apply -f flux/apps/media/migration/tempbulk-job.yaml
+#
+# The Job pins to glemmen130 and uses hostNetwork/privileged only because the
+# transcoder needs a kernel `mount -t ceph`; ceph-fuse is rejected.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tc-tempbulk
+  namespace: media
+  labels:
+    app: vcephfs-transcoder
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 604800
+  template:
+    spec:
+      nodeName: glemmen130
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      restartPolicy: Never
+      containers:
+        - name: transcoder
+          image: quay.io/ceph/ceph:v20.2.5
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 4Gi
+          env:
+            # Start at 256M while free space is tight, then 2G, 8G, 32G and
+            # finally empty for the unlimited pass.
+            - name: MAX_SIZE
+              value: "256M"
+            # Set to 5 for the canary, empty for a full pass.
+            - name: MAX_FILES
+              value: ""
+            - name: MIN_SIZE
+              value: "1M"
+            # Stop before the 95% full_ratio. The monitor sends SIGTERM, which
+            # lets the in-flight copy finish and cleans up the staging dir.
+            - name: OSD_STOP_PCT
+              value: "94.90"
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              umask 077
+              mkdir -p /etc/ceph /etc/tc /mnt/cephfs
+              cat > /etc/ceph/ceph.conf <<EOF
+              [global]
+              fsid = $(cat /etc/ceph-secret/fsid)
+              mon_host = $(cat /etc/ceph-secret/mon_host)
+              auth_client_required = cephx
+              EOF
+              printf '%s' "$(cat /etc/ceph-secret/key)" > /etc/ceph/cephfs-transcoder.secret
+              printf '[client.cephfs-transcoder]\n\tkey = %s\n' "$(cat /etc/ceph-secret/key)" > /etc/ceph/ceph.client.cephfs-transcoder.keyring
+              chmod 600 /etc/ceph/ceph.conf /etc/ceph/cephfs-transcoder.secret \
+                /etc/ceph/ceph.client.cephfs-transcoder.keyring
+              # Keep the live tunables on the container's writable layer, never
+              # inside the CephFS volume being walked.
+              cat > /etc/tc/tc_cephfs.conf <<'EOF'
+              min_age_days = 2
+              threads = 1
+              EOF
+
+              mount -t ceph "cephfs-transcoder@$(cat /etc/ceph-secret/fsid).cephfs=/" /mnt/cephfs \
+                -o "secretfile=/etc/ceph/cephfs-transcoder.secret,noatime"
+              trap 'umount /mnt/cephfs || true' EXIT
+              mountpoint -q /mnt/cephfs
+
+              media=/mnt/cephfs/volumes/csi/csi-vol-1f21e190-7306-4cd0-8db3-77827036afbf/69aee3ab-d02d-4635-a9ba-da59b37be32d
+              test -d "$media/downloads"
+              test -d "$media/media"
+              test -d "$media/ytdl-sub"
+
+              # This replaces the transcoder's default list, so include the
+              # defaults plus incomplete (qBittorrent's active download area).
+              prune_re='^(\.runfiles|site-packages|node_modules|__pycache__|\.venv|venv|penv|renv|packrat|\.git|\.tox|\.mypy_cache|\.pytest_cache|\.cargo|\.gradle|incomplete)$'
+              args=(
+                --config /etc/tc/tc_cephfs.conf
+                --tmpdir /mnt/cephfs/tmp
+                --target-pool cephfs-tempbulk
+                --source-pool cephfs-fast
+                --rados-name client.cephfs-transcoder
+                --rados-keyring /etc/ceph/ceph.client.cephfs-transcoder.keyring
+                --rados-conffile /etc/ceph/ceph.conf
+                --process-hardlinks
+                --min-size "$MIN_SIZE"
+                --prune-dir-regex "$prune_re"
+                --no-regulate
+              )
+              if [ -n "${MAX_SIZE:-}" ]; then args+=(--max-size "$MAX_SIZE"); fi
+              if [ -n "${MAX_FILES:-}" ]; then args+=(--max-files "$MAX_FILES"); fi
+
+              echo "transcoder args: ${args[*]}"
+              python3 /opt/transcoder/vcephfs_transcoder.py "${args[@]}" \
+                "$media/downloads" "$media/media" "$media/ytdl-sub" &
+              tc_pid=$!
+
+              (
+                while kill -0 "$tc_pid" 2>/dev/null; do
+                  maxutil=$(ceph osd df -f json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(max(n["utilization"] for n in d["nodes"]))' 2>/dev/null || echo 0)
+                  echo "osd-monitor: max utilization ${maxutil}% (stop at ${OSD_STOP_PCT}%)"
+                  if python3 -c "import sys; sys.exit(0 if float('$maxutil') >= float('$OSD_STOP_PCT') else 1)"; then
+                    echo "osd-monitor: threshold reached; sending SIGTERM to transcoder"
+                    kill -TERM "$tc_pid" 2>/dev/null || true
+                    break
+                  fi
+                  sleep 120
+                done
+              ) &
+              mon_pid=$!
+
+              set +e
+              wait "$tc_pid"
+              rc=$?
+              set -e
+              kill "$mon_pid" 2>/dev/null || true
+              wait "$mon_pid" 2>/dev/null || true
+              echo "transcoder exited rc=$rc"
+              exit "$rc"
+          volumeMounts:
+            - name: transcoder-script
+              mountPath: /opt/transcoder
+              readOnly: true
+            - name: ceph-secret
+              mountPath: /etc/ceph-secret
+              readOnly: true
+      volumes:
+        - name: transcoder-script
+          configMap:
+            name: vcephfs-transcoder-script
+        - name: ceph-secret
+          secret:
+            secretName: cephfs-transcoder

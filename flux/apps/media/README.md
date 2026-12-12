@@ -633,10 +633,10 @@ or younger than `min_age_days`, so a sweep can run while they are live.
 > **Run the transcoder close to the cluster.** The walk reads and rewrites
 > about 9.5 TiB of data, and an EC 4+2 write sends roughly 1.5x the file size
 > to the OSDs. Do not run it from a laptop, over the internet/VPN, or from a
-> workstation with a slow link. Use a host on the same `192.168.6.0/24`
-> network as the mons/OSDs (ideally a cluster node's LAN) or a pod in the
-> cluster. A local mount on a low-bandwidth machine is fine for read-only
-> inspection, not for the migration.
+> workstation with a slow link. This runbook uses an in-cluster Job pinned to a
+> CMR node, on the same `192.168.6.0/24` network as the mons/OSDs. A local
+> mount on a low-bandwidth machine is fine for read-only inspection, not for
+> the migration.
 
 Prerequisites:
 
@@ -645,138 +645,119 @@ Prerequisites:
 - A CephX user with the `p` capability, because the transcoder sets file
   layouts. `client.cephfs-transcoder` has been created with
   `mds allow rwp`, `mon allow r` and `osd allow rw tag cephfs data=*`.
-- A high-bandwidth host on the `192.168.6.0/24` network with
-  `ceph-common`/`ceph-fuse` installed. The examples use the kernel client as
-  root. `scripts/mount-cephfs.py` documents the client dependency, but its
-  mount is for inspection: the migration must not run over a slow uplink.
-- The upstream transcoder:
-  `git clone https://github.com/anthonyeleven/vcephfs_transcoder`.
+- The user's key must be a legacy `aes` key. Ceph 20 creates `aes256k` keys
+  (`Ag...`) by default, and the kernel client rejects them as
+  `secret is not valid base64`. Rotate once and expect
+  `AUTH_INSECURE_CLIENT_KEY_TYPE` until the user is removed:
 
-Mount the filesystem root with the transcoder user. Get the FSID and mon
-addresses from the cluster, and put the key in a root-only keyring:
+  ```sh
+  kubectl -n rook-ceph exec deploy/rook-ceph-tools -- \
+    ceph auth rotate client.cephfs-transcoder --key-type aes
+  ```
 
-```sh
-kubectl -n rook-ceph exec deploy/rook-ceph-tools -- \
-  ceph auth get client.cephfs-transcoder | \
-  sudo tee /etc/ceph/ceph.client.cephfs-transcoder.keyring >/dev/null
-sudo chmod 600 /etc/ceph/ceph.client.cephfs-transcoder.keyring
+- A CMR node with the `ceph` kernel module, pinned through `nodeName`. The Job
+  uses `hostNetwork` and `privileged` so it can call `mount -t ceph`.
+  `ceph-fuse` is not enough: the transcoder refuses a FUSE mount because its
+  removal session reads `/proc/self/mountinfo`. The example pins `glemmen130`.
+- The upstream transcoder pinned to commit `c521860`. The 355 KB script goes
+  into a ConfigMap; do not run it from the CephFS volume.
 
-# FSID and mon endpoints:
-kubectl -n rook-ceph get cephcluster rook-ceph \
-  -o jsonpath='{.status.ceph.fsid}'
-kubectl -n rook-ceph get configmap rook-ceph-mon-endpoints \
-  -o jsonpath='{.data.data}'
-```
-
-Write a minimal `/etc/ceph/ceph.conf` for the transcoder's second CephFS
-session, then mount the filesystem root:
+Create the Secret with the FSID, the monitor IPs and the rotated key:
 
 ```sh
-sudo tee /etc/ceph/ceph.conf >/dev/null <<EOF
-[global]
-fsid = <fsid>
-mon_host = <mon1>,<mon2>,<mon3>
-auth_client_required = cephx
-EOF
-
-sudo mkdir -p /mnt/cephfs
-sudo mount -t ceph \
-  "cephfs-transcoder@<fsid>.cephfs=/" /mnt/cephfs \
-  -o "mon_addr=<mon1>,<mon2>,<mon3>,secretfile=/etc/ceph/ceph.client.cephfs-transcoder.keyring,noatime"
+fsid=$(kubectl -n rook-ceph get cephcluster rook-ceph -o jsonpath='{.status.ceph.fsid}')
+mons=$(kubectl -n rook-ceph get configmap rook-ceph-mon-endpoints \
+  -o jsonpath='{.data.data}' | tr ',' '\n' | cut -d= -f2 | cut -d: -f1 | paste -sd,)
+key=$(kubectl -n rook-ceph exec deploy/rook-ceph-tools -- \
+  ceph auth get-key client.cephfs-transcoder)
+kubectl -n media create secret generic cephfs-transcoder \
+  --from-literal=fsid="$fsid" --from-literal=mon_host="$mons" \
+  --from-literal=key="$key" \
+  --dry-run=client -o yaml | kubectl apply -f -
 ```
 
-Resolve the media subvolume path, then put it in a shell variable:
+`mon_host` is a comma-separated list in `/etc/ceph/ceph.conf`, which the kernel
+client accepts. Do not pass the same list as the `mon_addr=` mount option:
+`mount.ceph` splits that option on commas and fails. Let the Job read
+`ceph.conf` instead.
+
+Put the pinned script in a ConfigMap:
 
 ```sh
-pv=$(kubectl -n media get pvc media-data-ceph -o jsonpath='{.spec.volumeName}')
-subvol=$(kubectl get pv "$pv" -o jsonpath='{.spec.csi.volumeAttributes.subvolumePath}')
-media=/mnt/cephfs${subvol}
-test -d "$media/downloads" && test -d "$media/media"
+git clone https://github.com/anthonyeleven/vcephfs_transcoder \
+  /tmp/vcephfs_transcoder
+git -C /tmp/vcephfs_transcoder checkout c521860
+kubectl -n media create configmap vcephfs-transcoder-script \
+  --from-file=vcephfs_transcoder.py=/tmp/vcephfs_transcoder/vcephfs_transcoder.py \
+  --dry-run=client -o yaml | kubectl apply -f -
 ```
 
-Install the transcoder and make its config on local disk (never inside
-CephFS). The runbook runs it as root through systemd:
+The Job manifest is `flux/apps/media/migration/tempbulk-job.yaml`. It is not in
+`kustomization.yaml`; apply it by hand. It mounts the filesystem root, walks
+`downloads`, `media` and `ytdl-sub` in one invocation so every hardlink is
+visible, and leaves `books` on `fast-fs`. Its live tunables stay in
+`/etc/tc/tc_cephfs.conf` on the container layer: `min_age_days = 2` and
+`threads = 1`. `min-size` is 1 MiB, so subtitles, NFO/JPG sidecars and the
+Calibre database stay on the replicated pool. The prune regex is the
+transcoder's default list plus `incomplete`, which skips qBittorrent's active
+download area.
+
+Stop the writers before the first pass; leave Jellyfin running for playback:
 
 ```sh
-sudo git clone https://github.com/anthonyeleven/vcephfs_transcoder \
-  /root/vcephfs_transcoder
-cd /root/vcephfs_transcoder
-sudo ./vcephfs_transcoder.py --print-config-example cephfs \
-  | sudo tee /root/tc_cephfs.conf >/dev/null
-sudoedit /root/tc_cephfs.conf
+kubectl -n media scale deploy/qbittorrent deploy/sonarr deploy/radarr \
+  deploy/ytdl-sub deploy/shelfmark --replicas=0
 ```
 
-Set these keys in `/root/tc_cephfs.conf` (the rest can stay at their defaults):
-
-```ini
-min_age_days = 2
-min_size = 16777216
-threads = 1
-```
-
-`min_size = 16MiB` keeps subtitles, NFO/JPG sidecars and the small Calibre
-database on the replicated pool. `min_age_days = 2` leaves active downloads and
-fresh imports alone. `threads = 1` limits the peak double-write while free
-space is tight; raise it after the first pass.
-
-Make a staging directory on the replicated source pool, outside the tree being
-walked:
+Start with a five-file canary. It exercises the full replace path (a dry run
+does not), and verifies the hardlink handling before a full pass:
 
 ```sh
-sudo mkdir -p /mnt/cephfs/tmp
+# Set MAX_FILES to "5" in the manifest; MAX_SIZE is already "256M".
+kubectl -n media delete job tc-tempbulk --ignore-not-found
+kubectl apply -f flux/apps/media/migration/tempbulk-job.yaml
+kubectl -n media wait --for=jsonpath='{.status.conditions[?(@.type=="Complete")].status}'=True \
+  job/tc-tempbulk --timeout=600s
+kubectl -n media logs job/tc-tempbulk --tail=100
 ```
 
-Dry-run a few small files first. A dry run still copies and verifies, but
-replaces nothing. Pass both the media and downloads roots in one invocation so
-the walk sees both sides of each hardlink:
+Delete the Job before each rerun; the name is fixed. Then clear `MAX_FILES`
+and run the staged passes from smallest to largest: `256M`, `2G`, `8G`, `32G`,
+then an empty `MAX_SIZE` for the remainder. Start with 256M because free space
+is only tens of GiB: a 2x-replicated source file frees twice its size while its
+EC 4+2 replacement takes 1.5x, so each small file increases headroom. The
+larger files come after the small pass has built it.
 
-```sh
-sudo /root/vcephfs_transcoder/vcephfs_transcoder.py \
-  --config /root/tc_cephfs.conf --tmpdir /mnt/cephfs/tmp \
-  --target-pool cephfs-tempbulk --source-pool cephfs-fast \
-  --dry-run --max-files 20 --max-size 1G \
-  "$media/media" "$media/downloads"
-```
+The Job watches `ceph osd df` every two minutes and sends SIGTERM at 94.90%
+utilization, below the 95% `full_ratio`; the transcoder finishes the in-flight
+copy, cleans its staging directory and exits. Check `ceph df`,
+`ceph osd df tree` and `ceph health detail` after each pass. Do not start a
+second transcoder on the same filesystem.
 
-Then run staged passes. Start below 8GiB so each file frees more RF2 space
-than its EC copy consumes; after the small files, the fullest CMR OSD should
-have enough headroom for the 32GiB and larger files:
+The walk logs `Deferring ... due to hardlinks (1 link(s) left)` for the first
+name of each pair; that is normal. With `--process-hardlinks` it waits until
+all names are seen, copies the inode once, then relinks and renames every name.
+A file with links outside the walked roots is deferred forever; add the missing
+root or leave it on `cephfs-fast`.
 
-```sh
-sudo systemd-run --unit tc-tempbulk-small -p TimeoutStopSec=1h \
-  /root/vcephfs_transcoder/vcephfs_transcoder.py \
-  --config /root/tc_cephfs.conf --tmpdir /mnt/cephfs/tmp \
-  --target-pool cephfs-tempbulk --source-pool cephfs-fast \
-  --max-size 8G --log-file /root/tc-tempbulk-small.log --log-rotate-size 4 \
-  "$media/media" "$media/downloads" "$media/ytdl-sub"
-```
-
-Watch `ceph df`, `ceph osd df tree` and the log. The log prints a `Progress:`
-line each minute. The fullest CMR OSD must stay below the 95% `full_ratio`; if
-it approaches that, `systemctl stop tc-tempbulk-small` lets in-flight copies
-finish. Do not start a second transcoder on the same filesystem.
-
-Once the small pass has freed space, run the same command without `--max-size`
-(or with `--max-size 32G` first if the fullest OSD still has less than about
-30GB above its starting point). The transcoder skips files already on the
-target, so each pass is idempotent. Pass the media roots explicitly so
-`/data/books` stays on the replicated pool; always pass `media` and `downloads`
-together so hardlinks are not split.
-
-A file with links outside the walked roots is deferred forever and logged as
-`Deferring ... link(s) left`; add the missing root or leave it on `cephfs-fast`.
 After the final sweep, stop qBittorrent/Sonarr/Radarr once and start them again
-so they drop any old inodes, then verify a sample with `du`/`stat` and play a
-few titles in Jellyfin.
+so they drop any old inodes, then verify a sample with `stat`/`getfattr` and
+play a few titles in Jellyfin:
+
+```sh
+kubectl -n media scale deploy/qbittorrent deploy/sonarr deploy/radarr \
+  deploy/ytdl-sub deploy/shelfmark --replicas=1
+```
 
 New files written by qBittorrent or the *arr apps after the pass land on
-`cephfs-fast` again. Either run the same command as a periodic sweep (the
+`cephfs-fast` again. Either re-apply the Job as a periodic sweep (the
 `--target-pool` mode is idempotent) or set `ceph.dir.layout.pool` on subtrees
-that are almost entirely large media:
+that are almost entirely large media, from a pod with the claim mounted and
+`attr`/`setfattr` installed:
 
 ```sh
 setfattr -n ceph.dir.layout.pool -v cephfs-tempbulk \
-  "$media/media/movies" "$media/media/tv" "$media/ytdl-sub"
+  /data/media/movies /data/media/tv /data/ytdl-sub
 ```
 
 New small files under those subtrees will also land on EC, so only do this
