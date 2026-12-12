@@ -739,7 +739,11 @@ The walk logs `Deferring ... due to hardlinks (1 link(s) left)` for the first
 name of each pair; that is normal. With `--process-hardlinks` it waits until
 all names are seen, copies the inode once, then relinks and renames every name.
 A file with links outside the walked roots is deferred forever; add the missing
-root or leave it on `cephfs-fast`.
+root or leave it on `cephfs-fast`. Files modified within `min_age_days` are
+skipped (61 at the first pass), which also hides the second name of a recently
+imported hardlink pair. After the last pass, let them age and re-apply the Job
+once with `min_age_days = 1` (the minimum) to catch them; do not lower the
+guard while qBittorrent or the *arr apps are writing.
 
 After the final sweep, stop qBittorrent/Sonarr/Radarr once and start them again
 so they drop any old inodes, then verify a sample with `stat`/`getfattr` and
