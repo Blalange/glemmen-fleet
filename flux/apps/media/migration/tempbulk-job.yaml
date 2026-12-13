@@ -5,7 +5,8 @@
 # after creating the cephfs-transcoder Secret and the vcephfs-transcoder-script
 # ConfigMap described in README.md.
 #
-# Change MAX_SIZE (and optionally MAX_FILES for a canary) for each pass, then:
+# Change MAX_SIZE and THREADS (and optionally MAX_FILES for a canary) for each
+# pass, then:
 #
 #   kubectl -n media delete job tc-tempbulk --ignore-not-found
 #   kubectl apply -f flux/apps/media/migration/tempbulk-job.yaml
@@ -48,6 +49,13 @@ spec:
             # Set to 5 for the canary, empty for a full pass.
             - name: MAX_FILES
               value: ""
+            # Concurrent copies. The binding constraint is temporary staging
+            # space: peak staging is roughly THREADS x the largest file in the
+            # pass. 12 is safe for files up to ~32G; use 8 for the >32G pass
+            # so an 85G remux workload cannot fill the EC pool before the
+            # copies land.
+            - name: THREADS
+              value: "12"
             - name: MIN_SIZE
               value: "1M"
             # Stop before the 95% full_ratio. The monitor sends SIGTERM, which
@@ -73,9 +81,9 @@ spec:
                 /etc/ceph/ceph.client.cephfs-transcoder.keyring
               # Keep the live tunables on the container's writable layer, never
               # inside the CephFS volume being walked.
-              cat > /etc/tc/tc_cephfs.conf <<'EOF'
+              cat > /etc/tc/tc_cephfs.conf <<EOF
               min_age_days = 2
-              threads = 1
+              threads = ${THREADS:-12}
               EOF
 
               mount -t ceph "cephfs-transcoder@$(cat /etc/ceph-secret/fsid).cephfs=/" /mnt/cephfs \

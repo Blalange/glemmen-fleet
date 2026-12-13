@@ -627,15 +627,15 @@ free (92.77% used), so **do not use `pv-migrate`, `rsync` or `cp` for this
 migration**. It
 will fill the cluster.
 
-The CephFS transcoder instead copies one file at a time, verifies it, and
-atomically renames the new inode over the old path. Scratch space is only about
-1.5x the file currently being copied. The largest media file is currently a
-~92GB remux, so its EC copy is ~138GB, spread over the CMR OSDs (~12GB per
-OSD on average). That fits in the current free space, but the fullest CMR OSD
-is at ~94.6% and Ceph's `full_ratio` is 95%, so **do not start with the
-largest files**. A 92GB copy adds ~12GB to the fullest OSD before the old RF2
-copy is unlinked and can trip the full flag. The staged passes below free
-space with smaller files first.
+The CephFS transcoder instead copies a bounded number of files concurrently,
+verifies each, and atomically renames the new inode over the old path. Peak
+staging is roughly `THREADS` × the largest file in the pass in logical bytes;
+the EC pool consumes about 1.5x that in raw space. The largest media file is
+currently a ~92GB remux, so eight concurrent copies stage about 736GB logical
+(~1.1TB raw) in the EC pool. That fits, but it is why the unlimited pass uses
+fewer threads than the smaller bands. Before the migration the fullest CMR OSD
+was at ~94.6% and Ceph's `full_ratio` is 95%, so **do not start with the largest
+files**. The staged passes below free space with smaller files first.
 
 ### Migrating to `tempbulk`
 
@@ -713,11 +713,12 @@ The Job manifest is `flux/apps/media/migration/tempbulk-job.yaml`. It is not in
 `kustomization.yaml`; apply it by hand. It mounts the filesystem root and walks
 `downloads`, `media`, `ytdl-sub` and `books` in one invocation so every hardlink
 is visible. Its live tunables stay in `/etc/tc/tc_cephfs.conf` on the container
-layer: `min_age_days = 2` and `threads = 1`. `min-size` is 1 MiB, so subtitles,
-NFO/JPG sidecars and existing files below that threshold stay on the replicated
-pool during the migration; the Calibre database and book files above 1 MiB move
-with the rest, and files written after the layout switch follow the directory
-layout regardless of size. The prune
+layer: `min_age_days = 2` and `threads`, which the Job sets from the `THREADS`
+environment variable (default 12; use 8 for the >32G pass). `min-size` is
+1 MiB, so subtitles, NFO/JPG sidecars and existing files below that threshold
+stay on the replicated pool during the migration; the Calibre database and book
+files above 1 MiB move with the rest, and files written after the layout switch
+follow the directory layout regardless of size. The prune
 regex is the transcoder's default list plus `incomplete`, which skips
 qBittorrent's active download area.
 
@@ -742,10 +743,16 @@ kubectl -n media logs job/tc-tempbulk --tail=100
 
 Delete the Job before each rerun; the name is fixed. Then clear `MAX_FILES`
 and run the staged passes from smallest to largest: `256M`, `2G`, `8G`, `32G`,
-then an empty `MAX_SIZE` for the remainder. Start with 256M because free space
-is only tens of GiB: a 2x-replicated source file frees twice its size while its
-EC 4+2 replacement takes 1.5x, so each small file increases headroom. The
-larger files come after the small pass has built it.
+then an empty `MAX_SIZE` for the remainder. Set `THREADS=12` for the `256M`
+through `32G` passes and `THREADS=8` for the unlimited pass: peak staging is
+roughly `THREADS` × the largest file, so twelve 8G copies need ~96GB while
+eight 92GB remuxes need ~736GB, against roughly 1TiB of logical EC-pool
+headroom. Start with 256M because free space is only tens of GiB: a
+2x-replicated source file frees twice its size while its EC 4+2 replacement
+takes 1.5x, so each small file increases headroom. The larger files come after
+the small pass has built it. The config is polled every 10s, so `threads` can
+be tuned on a running Job: 12 gave about 120MiB/s on the 8G band, while 16
+raised OSD latency and did not improve throughput.
 
 The Job watches `ceph osd df` every two minutes and sends SIGTERM at 94.90%
 utilization, below the 95% `full_ratio`; the transcoder finishes the in-flight
