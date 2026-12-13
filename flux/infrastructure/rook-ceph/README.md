@@ -49,9 +49,11 @@ cluster.
   in `cephfs` share it; only file data lands on the CMR tier.
 - `tempbulk` is EC 4+2 rather than RF2: it uses 1.5x raw space for file data
   instead of 2x. Rook sets `allow_ec_overwrites` automatically. EC also writes
-  full stripes, so keep small or write-heavy files on `fast-fs`. It is a
-  temporary CMR tier; the glemmen80 24x12TB disks will get a separate `bulk`
-  class later.
+  full stripes, so small or write-heavy files normally belong on `fast-fs`.
+  The media library is the deliberate exception: its whole tree uses
+  `cephfs-tempbulk`, and only existing files below the transcoder's 1 MiB
+  floor remain on `fast-fs`. `tempbulk` is a temporary CMR tier; the glemmen80 24x12TB disks
+  will get a separate `bulk` class later.
 - With `failureDomain: osd`, EC 4+2 tolerates any two OSD failures but not
   necessarily a whole glemmen60 failure: glemmen60 holds six of the twelve
   CMR OSDs, so one host failure can take out more than two chunks of a PG.

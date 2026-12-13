@@ -1,15 +1,27 @@
 # Shared media library and download directory.
 #
-# The media data lives on the CephFS fast tier. CephFS supports ReadWriteMany
-# and maps the volume root to the fsGroup (1000) used by Jellyfin, the
-# LinuxServer *arr apps and qBittorrent. The migration copied the qBittorrent
-# downloads and the existing Hærry Pot movie; the rest of the library was
-# re-imported from `/data/downloads` by Radarr and Sonarr as hardlinks, so
-# downloads and media share the same data. The book stack uses `/data/books`:
-# Calibre-Web keeps its library in `books/calibre` and Shelfmark writes into
-# `books/ingest`. The claim stays on `fast-fs`; large media files migrate in
-# place to the EC 4+2 `cephfs-tempbulk` pool, while `/data/books` and small files
-# stay on the replicated pool. See README.md.
+# The claim is dynamically provisioned on the CephFS `fast-fs` class, so the
+# subvolume itself was created on `cephfs-fast`. Placement is controlled by the
+# CephFS directory layout, not by the StorageClass: after the migration the
+# subvolume root and every directory with an explicit layout point at
+# `cephfs-tempbulk`, so new files land on the EC 4+2 pool. Existing files keep
+# their current pool until a transcoder pass moves them. `/data/books` is
+# included; existing files below the transcoder's 1 MiB floor are left on the
+# replicated pool, while new files follow the directory layout regardless of
+# size.
+#
+# CephFS supports ReadWriteMany and maps the volume root to the fsGroup (1000)
+# used by Jellyfin, the LinuxServer *arr apps and qBittorrent. The migration
+# copied the qBittorrent downloads and the existing Hærry Pot movie; the rest
+# of the library was re-imported from `/data/downloads` by Radarr and Sonarr as
+# hardlinks, so downloads and media share the same data. The book stack uses
+# `/data/books`: Calibre-Web keeps its library in `books/calibre` and Shelfmark
+# writes into `books/ingest`.
+#
+# The 12000Gi request is a logical CephFS quota. It counts every file in the
+# tree regardless of data pool, so it must cover the whole library even when
+# most of the bytes are on EC. The 10000Gi quota was already 98.9% full; the
+# extra headroom is for new imports. See README.md.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -20,4 +32,4 @@ spec:
   storageClassName: fast-fs
   resources:
     requests:
-      storage: 10000Gi
+      storage: 12000Gi

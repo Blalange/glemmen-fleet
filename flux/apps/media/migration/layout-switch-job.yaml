@@ -1,0 +1,167 @@
+# One-off CephFS layout switch for the media volume.
+#
+# Run this only after every vcephfs_transcoder pass has finished, the staging
+# directories are gone, and the media writers are stopped. It changes the
+# subvolume root and every directory that already has an explicit pool layout
+# to `cephfs-tempbulk`, so new files land on the EC 4+2 pool. Existing files
+# keep their current pool until a transcoder pass moves them.
+#
+# This does not change the PVC quota. The subvolume quota still counts every
+# file in the tree, regardless of pool; expand the PVC separately if the
+# library needs more logical space.
+#
+# This file is deliberately NOT listed in kustomization.yaml. Apply it by hand:
+#
+#   kubectl -n media delete job tc-layout-switch --ignore-not-found
+#   kubectl apply -f flux/apps/media/migration/layout-switch-job.yaml
+#   kubectl -n media wait --for=condition=complete job/tc-layout-switch --timeout=900s
+#   kubectl -n media logs job/tc-layout-switch
+#
+# It uses the same kernel mount, node pin and cephfs-transcoder Secret as the
+# migration Job. ceph-fuse is not used.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tc-layout-switch
+  namespace: media
+  labels:
+    app: vcephfs-layout-switch
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  template:
+    spec:
+      nodeName: glemmen130
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      restartPolicy: Never
+      containers:
+        - name: layout-switch
+          image: quay.io/ceph/ceph:v20.2.5
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              umask 077
+              mkdir -p /etc/ceph /mnt/cephfs
+              cat > /etc/ceph/ceph.conf <<EOF
+              [global]
+              fsid = $(cat /etc/ceph-secret/fsid)
+              mon_host = $(cat /etc/ceph-secret/mon_host)
+              auth_client_required = cephx
+              EOF
+              printf '%s' "$(cat /etc/ceph-secret/key)" > /etc/ceph/cephfs-transcoder.secret
+              printf '[client.cephfs-transcoder]\n\tkey = %s\n' "$(cat /etc/ceph-secret/key)" > /etc/ceph/ceph.client.cephfs-transcoder.keyring
+              chmod 600 /etc/ceph/ceph.conf /etc/ceph/cephfs-transcoder.secret \
+                /etc/ceph/ceph.client.cephfs-transcoder.keyring
+
+              mount -t ceph "cephfs-transcoder@$(cat /etc/ceph-secret/fsid).cephfs=/" /mnt/cephfs \
+                -o "secretfile=/etc/ceph/cephfs-transcoder.secret,noatime"
+              trap 'umount /mnt/cephfs || true' EXIT
+              mountpoint -q /mnt/cephfs
+
+              media=/mnt/cephfs/volumes/csi/csi-vol-1f21e190-7306-4cd0-8db3-77827036afbf/69aee3ab-d02d-4635-a9ba-da59b37be32d
+              test -d "$media/downloads"
+              test -d "$media/media"
+              test -d "$media/ytdl-sub"
+              test -d "$media/books"
+
+              if find "$media" -maxdepth 1 -type d -name '.vcephfs-tc-stage-*' \
+                  -print -quit | grep -q .; then
+                echo "ERROR: a transcoder staging directory is still present; wait for the pass to finish" >&2
+                find "$media" -maxdepth 1 -type d -name '.vcephfs-tc-stage-*' >&2
+                exit 1
+              fi
+
+              python3 - "$media" <<'PY'
+              import errno
+              import os
+              import sys
+
+              root = sys.argv[1]
+              target = "cephfs-tempbulk"
+              changed = []
+              checked = 0
+
+              def pool_of(path, attr):
+                  try:
+                      return os.getxattr(path, attr).decode()
+                  except OSError as exc:
+                      if exc.errno in (errno.ENODATA, errno.EOPNOTSUPP):
+                          return None
+                      raise
+
+              for dirpath, dirnames, _filenames in os.walk(root):
+                  # Never descend into a dead run's staging directory or the
+                  # CephFS snapshot pseudo-directory.
+                  dirnames[:] = [
+                      d for d in dirnames
+                      if not d.startswith(".vcephfs-tc-stage-") and d != ".snap"
+                  ]
+                  checked += 1
+                  pool = pool_of(dirpath, "ceph.dir.layout.pool")
+                  if pool is None:
+                      # No explicit layout: it inherits the root, which is
+                      # switched below.
+                      continue
+                  if pool != target:
+                      os.setxattr(dirpath, "ceph.dir.layout.pool", target.encode())
+                      changed.append((dirpath, pool))
+
+              # Set the root last, after any explicit child layouts have been
+              # rewritten. Everything without an explicit layout then inherits
+              # the target pool.
+              root_pool = pool_of(root, "ceph.dir.layout.pool")
+              if root_pool != target:
+                  os.setxattr(root, "ceph.dir.layout.pool", target.encode())
+                  changed.append((root, root_pool))
+
+              print(f"checked {checked} directories; rewrote {len(changed)} explicit layouts")
+              for path, old in changed:
+                  print(f"  {path}: {old or 'none'} -> {target}")
+
+              # Create a file in each top-level directory and in the root, then
+              # read the layout the kernel client actually assigned. A tiny
+              # file still gets the directory's pool even though it is below
+              # the transcoder's --min-size.
+              tests = [root]
+              tests += [os.path.join(root, n) for n in
+                        ("downloads", "media", "ytdl-sub", "books")]
+              failed = False
+              for directory in tests:
+                  if not os.path.isdir(directory):
+                      continue
+                  path = os.path.join(directory, ".layout-switch-test")
+                  with open(path, "wb") as handle:
+                      handle.write(b"x")
+                  try:
+                      pool = pool_of(path, "ceph.file.layout.pool")
+                  finally:
+                      os.unlink(path)
+                  print(f"new file in {directory}: pool={pool}")
+                  if pool != target:
+                      failed = True
+              if failed:
+                  sys.exit("ERROR: a new test file did not land on " + target)
+              PY
+
+              echo "layout switch complete; new files under $media use cephfs-tempbulk"
+              echo "NOTE: the subvolume quota is unchanged; expand the media PVC separately if needed"
+          volumeMounts:
+            - name: ceph-secret
+              mountPath: /etc/ceph-secret
+              readOnly: true
+      volumes:
+        - name: ceph-secret
+          secret:
+            secretName: cephfs-transcoder

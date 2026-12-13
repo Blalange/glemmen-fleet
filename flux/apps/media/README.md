@@ -172,8 +172,9 @@ pre-existing `metadata.db`, does not auto-import, and cannot log in through
 Authentik without the reverse-proxy workaround.
 
 The book data lives on the existing `media-data-ceph` claim, so it shares the
-10TiB quota with the movie/TV library. Books are small compared with video; the
-chapter below covers the volume.
+12TiB quota with the movie/TV library. Books are small compared with video, but
+they now follow the same `cephfs-tempbulk` layout as the rest of the media
+volume; the chapter below covers the volume and the small-file exception.
 
 ### Shelfmark
 
@@ -573,14 +574,20 @@ the OAuth settings and users are lost and must be entered again.
 
 ## CephFS capacity and backups
 
-The media library is `media-data-ceph`, a 10000Gi (about 9.8TiB)
+The media library is `media-data-ceph`, a 12000Gi (about 11.7TiB)
 `ReadWriteMany` claim on the `fast-fs` StorageClass. It was grown from 2300Gi
-for the ytdl-sub NRK archive and the later media growth. The book library and
-CWA ingest folder live under `/data/books` on the same claim, so they share this
-quota. The CephFS data pool is `cephfs-fast` on the CMR OSDs, replicated twice
-with `failureDomain: osd` and `min_size: 1`. It currently holds about 9.5TiB of
-stored data (the media library plus other `fast-fs` volumes). A PVC resize only
-raises the CephFS quota, so the `fast-fs` pool must have the physical space.
+for the ytdl-sub NRK archive and the later media growth, and from 10000Gi to
+12000Gi for the final migration passes. The claim is still provisioned on `fast-fs`, so
+its CephFS subvolume was created with `cephfs-fast` as the first data pool.
+Placement is controlled by the directory layout, not the StorageClass: after
+the migration the subvolume root points at `cephfs-tempbulk`, so new files land
+on the EC 4+2 pool. `ceph fs subvolume info` still reports
+`data_pool: cephfs-fast`; that is the subvolume's first data pool, not the
+current directory layout. The book library and CWA ingest folder live under
+`/data/books` on the same claim and now follow the same layout. The 12000Gi
+request is a logical CephFS quota: it counts every file in the tree regardless
+of pool, so it must cover the whole library. A PVC resize only raises that
+quota; the pool that holds the bytes still needs the physical space.
 
 The temporary capacity tier is `tempbulk`, an EC 4+2 (`k=4`, `m=2`) data pool
 on the same CMR OSDs, attached to the same `cephfs` filesystem. The
@@ -593,6 +600,14 @@ per-filesystem, so a separate RF2/OSD metadata pool on CMR would require a
 second filesystem and a second MDS. The existing filesystem is what makes a
 low-space, in-place migration possible.
 
+The media subvolume root and the `downloads`, `media`, `ytdl-sub` and `books`
+directories point at `cephfs-tempbulk`, so new files (including book imports)
+land on EC. Existing files keep their current pool until a transcoder pass
+moves them. The transcoder's 1 MiB floor leaves existing tiny sidecars and files
+below that threshold on `cephfs-fast`; files below about 600 KiB cannot be moved
+to EC by the tool at all. New files written after the switch follow the
+directory layout regardless of size.
+
 With `failureDomain: osd`, `tempbulk` tolerates any two OSD failures but not
 necessarily a whole glemmen60 failure: glemmen60 holds six of the twelve CMR
 OSDs, so one host failure can take out more than two chunks of a PG. A
@@ -603,12 +618,13 @@ is the temporary tier.
 
 ### Capacity math
 
-`cephfs-fast` holds about 9.5TiB stored, which is about 19TiB raw at RF2. EC
-4+2 stores the same logical data in about 14.25TiB raw, so a completed
-migration should free roughly **4.75TiB** of CMR raw capacity. The catch is
+Before the migration, `cephfs-fast` held about 9.5TiB stored, which is about
+19TiB raw at RF2. EC 4+2 stores the same logical data in about 14.25TiB raw, so
+a completed migration frees roughly **4.75TiB** of CMR raw capacity. The catch is
 that a normal full copy needs the destination data before the source is
-deleted: another ~14.25TiB raw. The CMR tier has only ~1.6TiB free (92.77%
-used), so **do not use `pv-migrate`, `rsync` or `cp` for this migration**. It
+deleted: another ~14.25TiB raw. At the start the CMR tier had only ~1.6TiB
+free (92.77% used), so **do not use `pv-migrate`, `rsync` or `cp` for this
+migration**. It
 will fill the cluster.
 
 The CephFS transcoder instead copies one file at a time, verifies it, and
@@ -694,20 +710,22 @@ kubectl -n media create configmap vcephfs-transcoder-script \
 ```
 
 The Job manifest is `flux/apps/media/migration/tempbulk-job.yaml`. It is not in
-`kustomization.yaml`; apply it by hand. It mounts the filesystem root, walks
-`downloads`, `media` and `ytdl-sub` in one invocation so every hardlink is
-visible, and leaves `books` on `fast-fs`. Its live tunables stay in
-`/etc/tc/tc_cephfs.conf` on the container layer: `min_age_days = 2` and
-`threads = 1`. `min-size` is 1 MiB, so subtitles, NFO/JPG sidecars and the
-Calibre database stay on the replicated pool. The prune regex is the
-transcoder's default list plus `incomplete`, which skips qBittorrent's active
-download area.
+`kustomization.yaml`; apply it by hand. It mounts the filesystem root and walks
+`downloads`, `media`, `ytdl-sub` and `books` in one invocation so every hardlink
+is visible. Its live tunables stay in `/etc/tc/tc_cephfs.conf` on the container
+layer: `min_age_days = 2` and `threads = 1`. `min-size` is 1 MiB, so subtitles,
+NFO/JPG sidecars and existing files below that threshold stay on the replicated
+pool during the migration; the Calibre database and book files above 1 MiB move
+with the rest, and files written after the layout switch follow the directory
+layout regardless of size. The prune
+regex is the transcoder's default list plus `incomplete`, which skips
+qBittorrent's active download area.
 
 Stop the writers before the first pass; leave Jellyfin running for playback:
 
 ```sh
 kubectl -n media scale deploy/qbittorrent deploy/sonarr deploy/radarr \
-  deploy/ytdl-sub deploy/shelfmark --replicas=0
+  deploy/ytdl-sub deploy/shelfmark deploy/calibre-web --replicas=0
 ```
 
 Start with a five-file canary. It exercises the full replace path (a dry run
@@ -745,33 +763,46 @@ imported hardlink pair. After the last pass, let them age and re-apply the Job
 once with `min_age_days = 1` (the minimum) to catch them; do not lower the
 guard while qBittorrent or the *arr apps are writing.
 
-After the final sweep, stop qBittorrent/Sonarr/Radarr once and start them again
-so they drop any old inodes, then verify a sample with `stat`/`getfattr` and
-play a few titles in Jellyfin:
+After the final sweep, switch the layout so new files keep landing on
+`cephfs-tempbulk`. Stop the media writers first, then run the one-off Job:
 
 ```sh
 kubectl -n media scale deploy/qbittorrent deploy/sonarr deploy/radarr \
-  deploy/ytdl-sub deploy/shelfmark --replicas=1
+  deploy/ytdl-sub deploy/shelfmark deploy/calibre-web --replicas=0
+kubectl -n media delete job tc-layout-switch --ignore-not-found
+kubectl apply -f flux/apps/media/migration/layout-switch-job.yaml
+kubectl -n media wait --for=condition=complete job/tc-layout-switch --timeout=900s
+kubectl -n media logs job/tc-layout-switch
 ```
 
-New files written by qBittorrent or the *arr apps after the pass land on
-`cephfs-fast` again. Either re-apply the Job as a periodic sweep (the
-`--target-pool` mode is idempotent) or set `ceph.dir.layout.pool` on subtrees
-that are almost entirely large media, from a pod with the claim mounted and
-`attr`/`setfattr` installed:
+The Job rewrites the subvolume root and every explicit directory layout to
+`cephfs-tempbulk`, including `books`, then creates a tiny test file in the root,
+`downloads`, `media`, `ytdl-sub` and `books` and verifies its
+`ceph.file.layout.pool`. Existing files are not rewritten; the directory layout
+only controls new files. The `media-data-ceph` claim remains on the `fast-fs`
+StorageClass; CephFS layouts are per-file, so the class name does not dictate
+where the data lives. New claims that should start on EC can use the `tempbulk`
+class.
+
+The layout switch does not change the logical CephFS quota. The subvolume was
+98.9% full at 10000Gi, so the manifest now requests 12000Gi. Apply the PVC
+manifest and let the CSI driver resize the subvolume before restarting the
+writers:
 
 ```sh
-setfattr -n ceph.dir.layout.pool -v cephfs-tempbulk \
-  /data/media/movies /data/media/tv /data/ytdl-sub
+kubectl apply -f flux/apps/media/media-pvc.yaml
+kubectl -n media get pvc media-data-ceph
 ```
 
-New small files under those subtrees will also land on EC, so only do this
-where the large-file bytes outweigh the small files. Do not point `/data` or
-`/data/books` at EC: the Calibre database and the small sidecars are better on
-the replicated pool. The existing `media-data-ceph` claim remains on the
-`fast-fs` StorageClass; CephFS layouts are per-file, so the class name does not
-dictate where the data lives. New claims that should start on EC can use the
-`tempbulk` class.
+Then restart the writers and verify a new file from each app lands on
+`cephfs-tempbulk` (`getfattr -n ceph.file.layout.pool`). Start
+qBittorrent/Sonarr/Radarr once so they drop old inodes, and play a few titles
+in Jellyfin:
+
+```sh
+kubectl -n media scale deploy/qbittorrent deploy/sonarr deploy/radarr \
+  deploy/ytdl-sub deploy/shelfmark deploy/calibre-web --replicas=1
+```
 
 When the glemmen80 24 × 12TB disks and SAS HBA are installed, add them as a
 separate `bulk` device class and a new EC 8+2 data pool, and expose it under a

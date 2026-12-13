@@ -186,7 +186,7 @@ same.
 `apps/media` runs Jellyfin, Sonarr, Radarr, Prowlarr, Profilarr, ytdl-sub, Seerr,
 Calibre-Web Automated, Shelfmark, FlareSolverr and qBittorrent in the privileged
 `media` namespace. The apps share one CephFS `ReadWriteMany` volume at `/data`
-(`media-data-ceph`, `fast-fs`, 10000Gi) with `downloads/`, `media/movies/`,
+(`media-data-ceph`, `fast-fs`, 12000Gi) with `downloads/`, `media/movies/`,
 `media/tv/`, `ytdl-sub/` and `books/` (ytdl-sub mounts the claim at `/media` and
 writes `/media/ytdl-sub`; the book apps use `/data/books/calibre` and
 `/data/books/ingest`). The claim was grown from 2300Gi for the NRK archive and
@@ -194,9 +194,12 @@ the later media growth; the original library is still about 2.0TiB. The
 migration copied the qBittorrent downloads and the existing Hærry Pot movie; the
 rest of the library was re-imported from `/data/downloads` by Radarr and Sonarr
 as hardlinks, so it is present under `/data/media` without duplicating Ceph
-data. The claim stays on `fast-fs`; large media files move in place to the
-temporary EC 4+2 `tempbulk` pool, while small files and `/data/books` stay on
-the replicated pool. See [`apps/media/README.md`](../apps/media/README.md) for
+data. The claim is still provisioned on `fast-fs`, but the CephFS directory
+layout points at the temporary EC 4+2 `tempbulk` pool, so new files (including
+books) land on EC; existing files keep their pool until the transcoder moves
+them. Existing files below the 1 MiB transcoder floor stay replicated; new files
+follow the layout regardless of size. See
+[`apps/media/README.md`](../apps/media/README.md) for
 the secrets, CephFS migration, Authentik provider setup, book pipeline and
 first-run steps.
 

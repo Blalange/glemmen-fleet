@@ -87,6 +87,8 @@ spec:
               test -d "$media/downloads"
               test -d "$media/media"
               test -d "$media/ytdl-sub"
+              # Books are included now. Files below MIN_SIZE stay on fast-fs.
+              test -d "$media/books"
 
               # This replaces the transcoder's default list, so include the
               # defaults plus incomplete (qBittorrent's active download area).
@@ -109,7 +111,7 @@ spec:
 
               echo "transcoder args: ${args[*]}"
               python3 /opt/transcoder/vcephfs_transcoder.py "${args[@]}" \
-                "$media/downloads" "$media/media" "$media/ytdl-sub" &
+                "$media/downloads" "$media/media" "$media/ytdl-sub" "$media/books" &
               tc_pid=$!
 
               (
