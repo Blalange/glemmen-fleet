@@ -15,7 +15,7 @@ spec:
   storageClassName: nvme-rbd
   resources:
     requests:
-      storage: 60Gi
+      storage: 70Gi
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
