@@ -112,6 +112,14 @@ spec:
             # file; point it at the writable tmp volume instead of /root.
             - name: HOME
               value: /tmp
+            # The defaults are scaling_factor=10 and processor.concurrency=1.
+            # Raising the crawler scaling increases the DHT/metadata pipeline
+            # concurrency and buffers; 3 is the upstream cap on concurrent
+            # processor calls (processSemaphore=3).
+            - name: DHT_CRAWLER_SCALING_FACTOR
+              value: "20"
+            - name: PROCESSOR_CONCURRENCY
+              value: "3"
             - name: POSTGRES_HOST
               value: bitmagnet-postgres
             - name: POSTGRES_PORT

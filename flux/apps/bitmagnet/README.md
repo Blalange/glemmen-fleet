@@ -95,6 +95,24 @@ Increase the PVC request when needed; the Ceph CSI driver expands the RBD
 image and filesystem online. There is no off-cluster backup, but the index is
 re-crawlable metadata and can be rebuilt if it is lost.
 
+## Performance tuning
+
+The Deployment raises `DHT_CRAWLER_SCALING_FACTOR` from 10 to 20 and sets
+`PROCESSOR_CONCURRENCY=3` (the default is 1; bitmagnet internally caps
+concurrent processor calls at 3). This increases DHT/metadata pipeline
+concurrency and clears the classification queue faster; watch the Bitmagnet
+Grafana dashboard (crawl rate, queue backlog, metadata requester concurrency,
+RSS and volume usage) and lower the scaling factor if memory approaches the
+1 GiB limit.
+
+PostgreSQL runs with `shared_buffers=512MB`, `effective_cache_size=1536MB`,
+`work_mem=16MB`, `maintenance_work_mem=256MB`, `max_wal_size=2GB`,
+`checkpoint_completion_target=0.9` and `synchronous_commit=off`.
+`synchronous_commit=off` trades loss of the most recent transactions on a
+crash for faster writes, which is acceptable because the index is
+re-crawlable. A personal TMDB key (`bitmagnet-tmdb`) avoids the shared demo
+key's 1 request/second limit if movie/TV classification is the bottleneck.
+
 ## DHT port
 
 The pod listens for DHT queries on UDP 3334. The `bitmagnet-dht` Service
