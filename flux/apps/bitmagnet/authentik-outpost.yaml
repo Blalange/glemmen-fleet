@@ -1,0 +1,107 @@
+# In-cluster Authentik proxy outpost for bitmagnet.
+#
+# bitmagnet has no built-in authentication. Create an Authentik proxy provider
+# and application (see README.md), then create the outpost object
+# `glemmen-bitmagnet` of type Proxy and assign the provider to it. Put its
+# token in the hand-created `bitmagnet-authentik-outpost` Secret:
+#
+#   kubectl -n bitmagnet create secret generic bitmagnet-authentik-outpost \
+#     --from-literal=token='...'
+#
+# The outpost connects outbound to https://auth.blalange.org and proxies the
+# request to the internal host configured on the `Bitmagnet` proxy provider
+# (http://bitmagnet.bitmagnet.svc.cluster.local:3333).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: authentik-outpost
+  labels:
+    app.kubernetes.io/name: authentik-outpost
+    app.kubernetes.io/instance: bitmagnet
+    app.kubernetes.io/part-of: bitmagnet
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: authentik-outpost
+      app.kubernetes.io/instance: bitmagnet
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: authentik-outpost
+        app.kubernetes.io/instance: bitmagnet
+        app.kubernetes.io/part-of: bitmagnet
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: outpost
+          image: ghcr.io/goauthentik/proxy:2026.11.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: AUTHENTIK_HOST
+              value: https://auth.blalange.org
+            - name: AUTHENTIK_HOST_BROWSER
+              value: https://auth.blalange.org
+            - name: AUTHENTIK_INSECURE
+              value: "false"
+            - name: AUTHENTIK_LOG_LEVEL
+              value: info
+            - name: AUTHENTIK_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: bitmagnet-authentik-outpost
+                  key: token
+          ports:
+            - name: http
+              containerPort: 9000
+          readinessProbe:
+            httpGet:
+              path: /outpost.goauthentik.io/ping
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /outpost.goauthentik.io/ping
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: authentik-outpost
+  labels:
+    app.kubernetes.io/name: authentik-outpost
+    app.kubernetes.io/instance: bitmagnet
+    app.kubernetes.io/part-of: bitmagnet
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: authentik-outpost
+    app.kubernetes.io/instance: bitmagnet
+  ports:
+    - name: http
+      port: 9000
+      targetPort: http

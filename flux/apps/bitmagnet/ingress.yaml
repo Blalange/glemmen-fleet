@@ -1,0 +1,25 @@
+# Traefik terminates TLS with the *.glem.men wildcard certificate and forwards
+# to the in-cluster Authentik proxy outpost. The outpost authenticates the
+# request against the `Bitmagnet` proxy provider and proxies it to bitmagnet
+# on 3333.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bitmagnet
+  labels:
+    app.kubernetes.io/name: bitmagnet
+    app.kubernetes.io/instance: bitmagnet
+    app.kubernetes.io/part-of: bitmagnet
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: bitmagnet.glem.men
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: authentik-outpost
+                port:
+                  number: 9000

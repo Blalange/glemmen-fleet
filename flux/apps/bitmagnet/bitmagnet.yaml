@@ -1,0 +1,183 @@
+# Bitmagnet: self-hosted BitTorrent DHT crawler and metadata index. The single
+# process runs all three workers (dht_crawler, queue_server, http_server); the
+# web UI, GraphQL API, /status health endpoint and /metrics are on 3333, and
+# the DHT server listens for UDP queries on 3334. Only metadata is stored; no
+# torrent content is downloaded.
+#
+# The web UI has no built-in authentication, so the Ingress only reaches the
+# Authentik proxy outpost in this namespace. The HTTP Service is ClusterIP and
+# never exposed directly.
+#
+# The 3334/UDP listener is published on the shared MetalLB VIP so internet
+# peers can query the crawler's DHT node (optional; outbound crawling also
+# works without it). UniFi must forward UDP 3334 to 192.168.6.99 for public
+# reachability.
+apiVersion: v1
+kind: Service
+metadata:
+  name: bitmagnet
+  labels:
+    app.kubernetes.io/name: bitmagnet
+    app.kubernetes.io/instance: bitmagnet
+    app.kubernetes.io/part-of: bitmagnet
+spec:
+  selector:
+    app.kubernetes.io/name: bitmagnet
+    app.kubernetes.io/instance: bitmagnet
+  ports:
+    - name: http
+      port: 3333
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bitmagnet-dht
+  labels:
+    app.kubernetes.io/name: bitmagnet-dht
+    app.kubernetes.io/instance: bitmagnet
+    app.kubernetes.io/part-of: bitmagnet
+  annotations:
+    metallb.io/loadBalancerIPs: "192.168.6.99"
+    metallb.io/allow-shared-ip: glemmen-vip
+spec:
+  type: LoadBalancer
+  # The VIP is shared with Traefik and other services; Cluster policy is
+  # required for MetalLB's shared-IP allocation.
+  externalTrafficPolicy: Cluster
+  selector:
+    app.kubernetes.io/name: bitmagnet
+    app.kubernetes.io/instance: bitmagnet
+  ports:
+    - name: dht
+      protocol: UDP
+      port: 3334
+      targetPort: dht
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bitmagnet
+  labels:
+    app.kubernetes.io/name: bitmagnet
+    app.kubernetes.io/instance: bitmagnet
+    app.kubernetes.io/part-of: bitmagnet
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  # One crawler and one embedded DHT node per cluster; never run two pods
+  # against the same index at the same time.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bitmagnet
+      app.kubernetes.io/instance: bitmagnet
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bitmagnet
+        app.kubernetes.io/instance: bitmagnet
+        app.kubernetes.io/part-of: bitmagnet
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bitmagnet
+          # v0.10.0 is the latest GitHub release. The registry also has a
+          # v0.10.1 tag built from unreleased main (the v0.10.1-beta.1 commit)
+          # with no GitHub release, so it is deliberately not used.
+          image: ghcr.io/bitmagnet-io/bitmagnet:v0.10.0
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          args:
+            - worker
+            - run
+            - --all
+          env:
+            - name: TZ
+              value: Europe/Oslo
+            # bitmagnet uses $HOME/.config/bitmagnet for an optional config
+            # file; point it at the writable tmp volume instead of /root.
+            - name: HOME
+              value: /tmp
+            - name: POSTGRES_HOST
+              value: bitmagnet-postgres
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_NAME
+              value: bitmagnet
+            - name: POSTGRES_USER
+              value: bitmagnet
+            - name: POSTGRES_SSL_MODE
+              value: disable
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bitmagnet-db
+                  key: password
+            # Optional personal TMDB key. When the Secret is absent the
+            # variable is unset and bitmagnet falls back to its shared demo
+            # key, limited to one request per second.
+            - name: TMDB_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: bitmagnet-tmdb
+                  key: api-key
+                  optional: true
+          ports:
+            - name: http
+              containerPort: 3333
+              protocol: TCP
+            - name: dht
+              containerPort: 3334
+              protocol: UDP
+          # The first start runs the embedded goose migrations before the HTTP
+          # server answers; allow up to five minutes for migrations.
+          startupProbe:
+            httpGet:
+              path: /webui/
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          # /status reports postgres, dht and tmdb health. A down TMDB key or
+          # DHT problem marks the pod not ready without restarting it.
+          readinessProbe:
+            httpGet:
+              path: /status
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Liveness only checks that the HTTP server still serves the UI.
+          livenessProbe:
+            httpGet:
+              path: /webui/
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

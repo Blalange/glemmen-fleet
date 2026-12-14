@@ -30,7 +30,7 @@ flux/
 ├── ingress/                    Traefik HelmRelease + values
 ├── monitoring/                 kube-prometheus-stack, Thanos, smartctl-exporter, idrac-exporter, network-mesh, unpoller
 ├── logging/                    Loki (single replica) and the Alloy log collector
-└── apps/                       Kustomization objects, Homepage, NetBox + inventory sync, ntopng, media stack, SFTPGo, Minecraft servers (Radar), Monero mining (XMRig/P2Pool/monerod), Windows Server VM
+└── apps/                       Kustomization objects, Homepage, NetBox + inventory sync, bitmagnet, ntopng, media stack, SFTPGo, Minecraft servers (Radar), Monero mining (XMRig/P2Pool/monerod), Windows Server VM
 ```
 
 The application manifests themselves stay in the repository root (`colibri/`,
@@ -294,6 +294,31 @@ generates random passwords on first start and prints them to its pod logs.
 Bokami is intentionally not part of the Calibre/Shelfmark book pipeline yet:
 it keeps its own library and built-in authentication. See the Books section in
 [`apps/media/README.md`](apps/media/README.md#books) for the follow-up.
+
+## Bitmagnet
+
+`apps/bitmagnet` runs [bitmagnet](https://bitmagnet.io), a self-hosted
+BitTorrent DHT crawler and searchable metadata index, at
+<https://bitmagnet.glem.men>. It stores only metadata (names, file lists and
+TMDB matches), not torrent content. A dedicated PostgreSQL 18.6 instance
+(`bitmagnet-postgres`, 50 GiB `nvme-rbd`) holds the index; the shared
+YugabyteDB cluster is not used because bitmagnet's embedded migrations require
+PostgreSQL features YSQL does not implement (B-tree/GiST indexes on `tsvector`,
+GiST trigram indexes, JSONB B-tree indexes, multi-column GIN indexes and a
+`pg_notify` trigger), and patching the app was avoided. The UI has no built-in
+authentication, so a dedicated Authentik proxy outpost (`glemmen-bitmagnet`)
+protects every request and forwards to
+`bitmagnet.bitmagnet.svc.cluster.local:3333`.
+
+The DHT node listens on 3334/UDP and is published on the shared MetalLB VIP
+`192.168.6.99`; UniFi must forward UDP 3334 for public DHT reachability, while
+outbound crawling works without it. The database password, outpost token and
+optional personal TMDB key live in the hand-created `bitmagnet-db`,
+`bitmagnet-authentik-outpost` and `bitmagnet-tmdb` Secrets in `bitmagnet`.
+Metrics are scraped by
+[`monitoring/resources/servicemonitors/bitmagnet.yaml`](monitoring/resources/servicemonitors/bitmagnet.yaml).
+See [`apps/bitmagnet/README.md`](../apps/bitmagnet/README.md) for first-run
+checks, the Authentik objects and volume growth.
 
 ## Thanos and long-term metrics
 
@@ -606,6 +631,7 @@ role passwords are in `yugabyte-auth` (`yugabyte` namespace) and `grafana-db`
 - `infrastructure` + `rook-ceph` -> `media` (Jellyfin, *arr, Seerr, qBittorrent, Calibre-Web, Shelfmark)
 - `infrastructure` + `rook-ceph` + `metallb-pool` -> `sftpgo` (SFTPGo WebDAV/SFTP on CephFS)
 - `infrastructure` + `rook-ceph` -> `artex` (ARTEX and its dedicated PostgreSQL)
+- `infrastructure` + `rook-ceph` -> `bitmagnet` (Bitmagnet DHT indexer and its dedicated PostgreSQL)
 - `infrastructure` + `rook-ceph` -> `bokami` (Bokami book reader)
 - `infrastructure` + `rook-ceph` -> `mining` (XMRig, P2Pool and pruned monerod)
 - `cert-manager-issuers` -> `cert-manager-certificates` -> `ingress` (Traefik)
@@ -656,6 +682,9 @@ is managed by external-dns.
   outpost token and `ldapservice` bind password) and `sftpgo-admin` (local
   WebAdmin password and signing passphrase) in `sftpgo`; created for
   ntopng: `ntopng-admin` (web admin password and MD5) in `ntopng`; created for
+  bitmagnet: `bitmagnet-db` (PostgreSQL password),
+  `bitmagnet-authentik-outpost` (outpost token) and the optional
+  `bitmagnet-tmdb` (personal TMDB API key) in `bitmagnet`; created for
   ARTEX: `artex-db` (PostgreSQL password and
   DSN) and `artex-authentik-outpost` (outpost token) in `artex`; created for
   the private ARTEX image: `ghcr-pull` (GitHub `read:packages` credential) in

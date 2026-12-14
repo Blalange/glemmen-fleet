@@ -1,0 +1,22 @@
+# Bitmagnet - BitTorrent DHT crawler and searchable metadata index
+# (https://bitmagnet.glem.men).
+#
+# The database password and the Authentik outpost token are created by hand,
+# never committed:
+#
+#   kubectl -n bitmagnet create secret generic bitmagnet-db \
+#     --from-literal=password="$(openssl rand -hex 24)"
+#   kubectl -n bitmagnet create secret generic bitmagnet-authentik-outpost \
+#     --from-literal=token='...'
+#
+# An optional `bitmagnet-tmdb` Secret (key `api-key`) replaces the shared
+# default TMDB key. Without it, bitmagnet uses the built-in key, which is
+# limited to one request per second.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: bitmagnet
+resources:
+  - postgres.yaml
+  - bitmagnet.yaml
+  - authentik-outpost.yaml
+  - ingress.yaml

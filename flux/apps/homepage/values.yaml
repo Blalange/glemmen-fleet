@@ -339,6 +339,10 @@ config:
             icon: qbittorrent.png
             href: https://torrent.glem.men
             description: Torrentklient over WireGuard
+        - Bitmagnet:
+            icon: bitmagnet.png
+            href: https://bitmagnet.glem.men
+            description: DHT-indeks for torrent-metadata
     # Cluster totals (the same queries as the Cluster Specs Grafana dashboard)
     # plus the live CPU/RAM/network usage card.
     - Cluster:

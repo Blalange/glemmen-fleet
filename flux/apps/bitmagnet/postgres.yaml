@@ -1,0 +1,128 @@
+# PostgreSQL for bitmagnet. Bitmagnet has no embedded database and writes its
+# torrent index to PostgreSQL. The shared YugabyteDB cluster is not used:
+# bitmagnet's embedded goose migrations require PostgreSQL features that YSQL
+# does not implement (B-tree/GiST indexes on tsvector, GiST trigram indexes,
+# JSONB B-tree indexes, multi-column GIN indexes and the pg_notify trigger for
+# the queue). Patching the app was avoided, so it gets a dedicated PostgreSQL
+# 18.6 instance like ARTEX. The database is internal-only: only the bitmagnet
+# Deployment connects to it through the headless Service.
+#
+# The official postgres image only creates the database/user and sets the
+# password while the data directory is empty. Changing the `bitmagnet-db`
+# Secret later does not change the password inside the database; rotate it
+# with SQL as well.
+#
+# The index grows with the crawl rate (upstream estimates ~80 GiB per 10
+# million torrents). The 50 GiB nvme-rbd volume is expandable, and the index
+# is re-crawlable if it ever needs to be rebuilt.
+apiVersion: v1
+kind: Service
+metadata:
+  name: bitmagnet-postgres
+  labels:
+    app.kubernetes.io/name: bitmagnet-postgres
+    app.kubernetes.io/instance: bitmagnet
+    app.kubernetes.io/part-of: bitmagnet
+spec:
+  # Headless: the single pod's DNS name is the Service name, which is all a
+  # single-writer database needs.
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: bitmagnet-postgres
+    app.kubernetes.io/instance: bitmagnet
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bitmagnet-postgres-ceph
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+  labels:
+    app.kubernetes.io/name: bitmagnet-postgres
+    app.kubernetes.io/instance: bitmagnet
+    app.kubernetes.io/part-of: bitmagnet
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: nvme-rbd
+  resources:
+    requests:
+      storage: 50Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: bitmagnet-postgres
+  labels:
+    app.kubernetes.io/name: bitmagnet-postgres
+    app.kubernetes.io/instance: bitmagnet
+    app.kubernetes.io/part-of: bitmagnet
+spec:
+  serviceName: bitmagnet-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bitmagnet-postgres
+      app.kubernetes.io/instance: bitmagnet
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bitmagnet-postgres
+        app.kubernetes.io/instance: bitmagnet
+        app.kubernetes.io/part-of: bitmagnet
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: docker.io/library/postgres:18.6-alpine
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+          env:
+            - name: POSTGRES_DB
+              value: bitmagnet
+            - name: POSTGRES_USER
+              value: bitmagnet
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bitmagnet-db
+                  key: password
+          ports:
+            - name: postgres
+              containerPort: 5432
+          # postgres:18 keeps its cluster in /var/lib/postgresql/18/docker, so
+          # the volume mounts one level above the data directory.
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "bitmagnet", "-d", "bitmagnet"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "bitmagnet", "-d", "bitmagnet"]
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: bitmagnet-postgres-ceph
