@@ -241,9 +241,10 @@ Jellyfin's config is split across two RBD claims:
 The subtitles had grown to 57GiB and forced the old config claim to 70Gi. They
 are sequential reads and tolerate the CMR pool, so they no longer consume NVMe
 space. The split was copied and checksum-verified before the old 70Gi claim was
-removed; the autoscaler keeps the new config claim small. Keep Jellyfin at one
-replica because both claims are `ReadWriteOnce` and the SQLite database has a
-single writer.
+removed. The new config volume uses about 8.5GiB, and RBD volumes are
+thin-provisioned, so 30Gi leaves room for database and trickplay growth. Keep
+Jellyfin at one replica because both claims are `ReadWriteOnce` and the SQLite
+database has a single writer.
 
 ### Bokami
 
