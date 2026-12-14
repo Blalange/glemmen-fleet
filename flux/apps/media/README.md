@@ -811,6 +811,14 @@ kubectl -n media scale deploy/qbittorrent deploy/sonarr deploy/radarr \
   deploy/ytdl-sub deploy/shelfmark deploy/calibre-web --replicas=1
 ```
 
+The migration completed on 2026-12-14. The staged passes moved 1862 files
+(hardlink groups counted once, about 9.4TiB) with 0 failures, 0 changed
+during processing and 0 hardlink skips; a final `min_age_days = 1` sweep
+caught the last hardlink pair. `cephfs-fast` fell from about 9.5TiB stored to
+about 168GiB. The only files left on it are the 1702 existing sidecars below
+the 1MiB floor; new files of any size follow the `cephfs-tempbulk` directory
+layout.
+
 When the glemmen80 24 × 12TB disks and SAS HBA are installed, add them as a
 separate `bulk` device class and a new EC 8+2 data pool, and expose it under a
 new `bulk`/`bulk-fs` class. Do not reuse the `tempbulk` name for that tier.
