@@ -1,0 +1,26 @@
+# Bitmagnet dashboard. Adapted from the upstream observability dashboard in
+# the bitmagnet repository for this cluster:
+# - Prometheus panels use the provisioned `thanos` data source and the
+#   `job="bitmagnet"` ServiceMonitor series.
+# - The logs panels use the Alloy stream labels (cluster, namespace, container)
+#   and Loki's detected_level metadata in the provisioned `loki` data source.
+# - Classifier panels were removed because bitmagnet v0.10.0 does not expose
+#   those metrics; queue counts use the gauge directly instead of increase().
+# - Added DHT responder/ktable, metadata error/latency, pod resource, restart
+#   and PostgreSQL PVC panels for this deployment.
+# Maintained locally rather than being listed in
+# scripts/update-grafana-dashboards.py, so refreshing upstream dashboards does
+# not overwrite these cluster-specific changes.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+configMapGenerator:
+  - name: grafana-dashboard-bitmagnet
+    files:
+      - bitmagnet.json
+commonAnnotations:
+  grafana_folder: Bitmagnet
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"
