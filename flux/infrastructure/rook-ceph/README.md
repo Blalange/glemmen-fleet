@@ -67,21 +67,24 @@ cluster.
 ## PG sizing
 
 The `cephfs-fast` data pool and the fast RGW data pool use `pg_num_min` floors
-of 512 and 128 PGs respectively. The PG autoscaler still owns the actual
-`pg_num`/`pgp_num`; the floors keep the placement granularity near 16 GiB per
-CephFS PG and 8 GiB per RGW PG, so the upmap balancer can use the glemmen60
-headroom instead of moving 66 GiB at a time. Do not set `pg_num`/`pgp_num`
-directly on those pools: Rook re-applies pool parameters on every reconcile
-and would fight the autoscaler.
+of 64 and 128 PGs respectively. The PG autoscaler still owns the actual
+`pg_num`/`pgp_num`; the floors keep the placement granular enough without
+forcing thousands of PGs onto mostly empty pools. The 64-PG floor replaced 512
+after the media migration emptied `cephfs-fast`: 512 PGs were appropriate at
+8.3 TiB (~16 GiB/PG), but the pool now holds about 222 GiB, so 64 PGs are ample
+(~3.5 GiB/PG). Ceph 20 supports PG merging, and lowering `pg_num_min` is enough
+to let the autoscaler step `pgp_num` down and merge the excess PGs. Do not set
+`pg_num`/`pgp_num` directly on these pools: Rook re-applies pool parameters on
+every reconcile and would fight the autoscaler.
 
 `cephfs-tempbulk` is the exception: it is fixed at 128 PGs with
 `pg_num`, `pgp_num`, `pg_num_min` and `pg_num_max` all set to 128. Each EC PG
 uses six chunks, so 128 PGs adds about 64 PGs per CMR OSD and keeps the total
-under `mon_max_pg_per_osd=250`; 256 would exceed it while `cephfs-fast` still
-has its 512 PGs. Rook creates an EC pool with one PG, which is why the fixed
-`pg_num`/`pgp_num` are in the CR: `pg_num_min=128` cannot be applied until
-`pg_num` is at least 128. Raise all four together after the media migration has
-emptied `cephfs-fast`.
+well under `mon_max_pg_per_osd=250`. The pool is deliberately fixed rather than
+autoscaled because it is the temporary capacity tier and its size is known.
+Rook creates an EC pool with one PG, which is why the fixed `pg_num`/`pgp_num`
+are in the CR: `pg_num_min=128` cannot be applied until `pg_num` is at least
+128. Set all four together.
 
 ## NVMe layout
 

@@ -325,11 +325,12 @@ cephFileSystems:
           enableCrushUpdates: true
           parameters:
             min_size: "1"
-            # The CephFS data pool holds ~8.3 TiB. At 128 PGs each PG is
-            # roughly 66 GiB, which is too coarse for the balancer to use the
-            # glemmen60 headroom. Keep the autoscaler in charge of pg_num, but
-            # raise its floor to 512 PGs (~16 GiB/PG).
-            pg_num_min: "512"
+            # The media migration emptied this pool. It now holds ~222 GiB:
+            # the old sub-1MiB sidecars plus the sftpgo, netbox and bokami
+            # CephFS volumes. Keep the autoscaler in charge, but lower the
+            # floor so it can merge the 512 PGs that were needed at 8.3 TiB
+            # down to 64 (~3.5 GiB/PG).
+            pg_num_min: "64"
         - name: tempbulk
           # Temporary CMR capacity tier until the glemmen80 `bulk` class
           # exists. Keep the name distinct from that future pool.
