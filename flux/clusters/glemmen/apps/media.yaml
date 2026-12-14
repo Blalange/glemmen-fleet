@@ -13,9 +13,6 @@ spec:
   # because every DDL statement is slow. Startup probes already prevent the
   # pods from being killed; give Flux enough time to see them become ready.
   timeout: 45m
-  # Temporary: keep the media writers stopped while the in-place tempbulk
-  # migration and the layout switch run. Remove this after the switch.
-  suspend: true
   path: ./flux/apps/media
   prune: true
   wait: true
