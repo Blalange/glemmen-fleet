@@ -72,10 +72,15 @@ of 64 and 128 PGs respectively. The PG autoscaler still owns the actual
 forcing thousands of PGs onto mostly empty pools. The 64-PG floor replaced 512
 after the media migration emptied `cephfs-fast`: 512 PGs were appropriate at
 8.3 TiB (~16 GiB/PG), but the pool now holds about 222 GiB, so 64 PGs are ample
-(~3.5 GiB/PG). Ceph 20 supports PG merging, and lowering `pg_num_min` is enough
-to let the autoscaler step `pgp_num` down and merge the excess PGs. Do not set
-`pg_num`/`pgp_num` directly on these pools: Rook re-applies pool parameters on
-every reconcile and would fight the autoscaler.
+(~3.5 GiB/PG). Ceph 20 supports PG merging. Lowering `pg_num_min` alone was not
+enough here: the autoscaler computed `pg_num_final=64` but kept
+`would_adjust=false` because the shared `default~cmr` shadow root was already
+over its `mon_target_pg_per_osd` budget from the fixed 128-PG EC
+`cephfs-tempbulk` pool. The autoscaler's own 64-PG recommendation was applied
+once with `ceph osd pool set cephfs-fast pg_num 64`, which lowered `pgp_num` and
+scheduled the merges; the autoscaler remains the owner afterwards. Do not adjust
+`pg_num`/`pgp_num` directly for routine resizing: Rook re-applies pool
+parameters on every reconcile and would fight the autoscaler.
 
 `cephfs-tempbulk` is the exception: it is fixed at 128 PGs with
 `pg_num`, `pgp_num`, `pg_num_min` and `pg_num_max` all set to 128. Each EC PG
