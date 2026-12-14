@@ -1,6 +1,7 @@
 # Jellyfin 12.4. The database and metadata stay in SQLite on the Ceph RBD config
-# volume; Jellyfin has no supported PostgreSQL backend yet. Media comes from the
-# shared CephFS volume read-only.
+# volume; Jellyfin has no supported PostgreSQL backend yet. Extracted subtitles
+# are mounted from their own fast-rbd volume so they do not consume the 30Gi
+# config volume. Media comes from the shared CephFS volume read-only.
 #
 # SSO: install the SSO-Auth plugin from the K0lin manifest in the Jellyfin UI and
 # configure the existing Authentik `jellyfin` OAuth2 provider. Keep a local admin
@@ -55,6 +56,8 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /config
+            - name: subtitles
+              mountPath: /config/data/subtitles
             - name: cache
               mountPath: /cache
             - name: media
@@ -98,7 +101,10 @@ spec:
       volumes:
         - name: config
           persistentVolumeClaim:
-            claimName: jellyfin-config-ceph
+            claimName: jellyfin-config-ceph-30gi
+        - name: subtitles
+          persistentVolumeClaim:
+            claimName: jellyfin-subtitles-ceph
         - name: cache
           emptyDir:
             sizeLimit: 20Gi

@@ -7,8 +7,6 @@ metadata:
   name: media
   namespace: flux-system
 spec:
-  # Temporary maintenance: Jellyfin storage split and config shrink.
-  suspend: true
   interval: 1h
   retryInterval: 2m
   # The first *arr FluentMigrator run against YSQL can take tens of minutes

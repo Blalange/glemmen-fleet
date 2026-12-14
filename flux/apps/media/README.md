@@ -231,6 +231,20 @@ PDF and comic files from the Calibre folder layout; it does not use Calibre's
 `metadata.db` for metadata. Calibre-Web remains the place to edit metadata and
 covers. Jellyfin's periodic library scan picks up new CWA imports.
 
+Jellyfin's config is split across two RBD claims:
+
+| Mount | Claim | Size | Class | Contents |
+|---|---|---|---|---|
+| `/config` | `jellyfin-config-ceph-30gi` | 30Gi | `nvme-rbd` | SQLite database, metadata, trickplay, plugins, logs |
+| `/config/data/subtitles` | `jellyfin-subtitles-ceph` | 100Gi | `fast-rbd` | extracted external subtitles |
+
+The subtitles had grown to 57GiB and forced the old config claim to 70Gi. They
+are sequential reads and tolerate the CMR pool, so they no longer consume NVMe
+space. The split was copied and checksum-verified before the old 70Gi claim was
+removed; the autoscaler keeps the new config claim small. Keep Jellyfin at one
+replica because both claims are `ReadWriteOnce` and the SQLite database has a
+single writer.
+
 ### Bokami
 
 Bokami is intentionally unchanged. It still runs in the `bokami` namespace and
@@ -815,9 +829,14 @@ The migration completed on 2026-12-14. The staged passes moved 1862 files
 (hardlink groups counted once, about 9.4TiB) with 0 failures, 0 changed
 during processing and 0 hardlink skips; a final `min_age_days = 1` sweep
 caught the last hardlink pair. `cephfs-fast` fell from about 9.5TiB stored to
-about 168GiB. The only files left on it are the 1702 existing sidecars below
-the 1MiB floor; new files of any size follow the `cephfs-tempbulk` directory
-layout.
+about 168GiB. The media volume's only remaining files are the 1702 existing
+sidecars below the 1MiB floor; new files of any size follow the
+`cephfs-tempbulk` directory layout. The pool later measured about 222GiB
+because other `fast-fs` claims (the sftpgo homes, netbox media and bokami
+books volumes) and qBittorrent's resumed partial inodes also live there. With
+the media library gone, the autoscaler's floor for `cephfs-fast` is 64 PGs
+rather than the 512 it needed at 8.3TiB; see the Rook README's PG sizing
+section.
 
 When the glemmen80 24 × 12TB disks and SAS HBA are installed, add them as a
 separate `bulk` device class and a new EC 8+2 data pool, and expose it under a

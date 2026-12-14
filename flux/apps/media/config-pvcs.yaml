@@ -4,10 +4,13 @@
 # processed-book backups under /config. These are small, latency-sensitive
 # volumes, so they live on the NVMe pool (`nvme-rbd`). The Calibre library
 # itself lives on the shared media CephFS volume, not here.
+# Jellyfin needed 70Gi only because extracted subtitles lived under
+# /config/data/subtitles. The subtitles now have their own fast-rbd volume, so
+# the database, metadata and trickplay data fit comfortably in 30Gi.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: jellyfin-config-ceph
+  name: jellyfin-config-ceph-30gi
   annotations:
     kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
 spec:
@@ -15,7 +18,7 @@ spec:
   storageClassName: nvme-rbd
   resources:
     requests:
-      storage: 70Gi
+      storage: 30Gi
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

@@ -1,0 +1,17 @@
+# Jellyfin extracts external subtitles into /config/data/subtitles. They had
+# grown to 57 GiB and forced the config volume to 70Gi. Subtitles are read
+# sequentially during playback and tolerate slower storage, so keep them on the
+# larger fast-rbd pool and leave the NVMe config volume for the SQLite database,
+# metadata and trickplay data.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jellyfin-subtitles-ceph
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: fast-rbd
+  resources:
+    requests:
+      storage: 100Gi
