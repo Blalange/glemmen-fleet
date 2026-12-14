@@ -120,6 +120,13 @@ spec:
               value: "20"
             - name: PROCESSOR_CONCURRENCY
               value: "3"
+            # Index all files in multi-file torrents instead of truncating at
+            # the default threshold of 100. 0 does not mean unlimited; this
+            # value is effectively unlimited (bitmagnet caps metadata at
+            # 10 MiB). Existing over_threshold torrents are re-fetched when
+            # rediscovered because their files_count is below the threshold.
+            - name: DHT_CRAWLER_SAVE_FILES_THRESHOLD
+              value: "2147483647"
             - name: POSTGRES_HOST
               value: bitmagnet-postgres
             - name: POSTGRES_PORT

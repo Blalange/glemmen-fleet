@@ -103,7 +103,11 @@ concurrent processor calls at 3). This increases DHT/metadata pipeline
 concurrency and clears the classification queue faster; watch the Bitmagnet
 Grafana dashboard (crawl rate, queue backlog, metadata requester concurrency,
 RSS and volume usage) and lower the scaling factor if memory approaches the
-1 GiB limit.
+1 GiB limit. `DHT_CRAWLER_SAVE_FILES_THRESHOLD` is raised from the default 100
+to `2147483647` so all files in multi-file torrents are indexed (0 means save
+no files, not unlimited). This increases database writes and file row count;
+torrents previously marked `over_threshold` are re-fetched by the crawler as
+they are rediscovered.
 
 PostgreSQL runs with `shared_buffers=512MB`, `effective_cache_size=1536MB`,
 `work_mem=16MB`, `maintenance_work_mem=256MB`, `max_wal_size=2GB`,
