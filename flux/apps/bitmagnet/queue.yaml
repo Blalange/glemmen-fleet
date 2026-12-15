@@ -42,7 +42,7 @@ metadata:
     app.kubernetes.io/instance: bitmagnet
     app.kubernetes.io/part-of: bitmagnet
 spec:
-  replicas: 2
+  replicas: 4
   revisionHistoryLimit: 3
   strategy:
     type: RollingUpdate
