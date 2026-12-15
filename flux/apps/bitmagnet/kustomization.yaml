@@ -18,5 +18,7 @@ namespace: bitmagnet
 resources:
   - postgres.yaml
   - bitmagnet.yaml
+  - queue.yaml
+  - queue-index.yaml
   - authentik-outpost.yaml
   - ingress.yaml

@@ -1,0 +1,213 @@
+# Bitmagnet queue workers. Splitting queue_server out of the singleton crawler
+# Deployment lets classification scale horizontally: v0.10.0 caps each process
+# at 3 concurrent processor calls (processSemaphore=3), so two replicas give 6
+# concurrent processor calls. Queue dequeue uses SELECT ... FOR UPDATE SKIP
+# LOCKED, so multiple queue servers consume distinct jobs safely. Only this
+# Deployment may be scaled; the crawler/DHT in bitmagnet.yaml must stay a
+# singleton.
+#
+# The HTTP worker is enabled here for /status, /webui/ probes and /metrics (the
+# `bitmagnet-queue` Service is scraped by monitoring), even though this
+# Deployment does not serve the public UI or DHT.
+#
+# The initContainer waits for the main Deployment's embedded goose migrations
+# to reach version 19 before starting a queue process, because goose only runs
+# migrations lazily on first database access and concurrent runs from multiple
+# pods could race. Bump the version check when upgrading to an image with new
+# migrations.
+apiVersion: v1
+kind: Service
+metadata:
+  name: bitmagnet-queue
+  labels:
+    app.kubernetes.io/name: bitmagnet-queue
+    app.kubernetes.io/instance: bitmagnet
+    app.kubernetes.io/part-of: bitmagnet
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: bitmagnet-queue
+    app.kubernetes.io/instance: bitmagnet
+  ports:
+    - name: http
+      port: 3333
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bitmagnet-queue
+  labels:
+    app.kubernetes.io/name: bitmagnet-queue
+    app.kubernetes.io/instance: bitmagnet
+    app.kubernetes.io/part-of: bitmagnet
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bitmagnet-queue
+      app.kubernetes.io/instance: bitmagnet
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bitmagnet-queue
+        app.kubernetes.io/instance: bitmagnet
+        app.kubernetes.io/part-of: bitmagnet
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-schema
+          image: docker.io/library/postgres:18.6-alpine
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsUser: 65534
+            runAsGroup: 65534
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: PGHOST
+              value: bitmagnet-postgres
+            - name: PGPORT
+              value: "5432"
+            - name: PGDATABASE
+              value: bitmagnet
+            - name: PGUSER
+              value: bitmagnet
+            - name: PGSSLMODE
+              value: disable
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bitmagnet-db
+                  key: password
+            - name: HOME
+              value: /tmp
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              until psql -tAc "SELECT COALESCE((SELECT max(version_id) FROM goose_db_version WHERE is_applied), 0) >= 19" 2>/dev/null | grep -qx t; do
+                sleep 2
+              done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+      containers:
+        - name: bitmagnet
+          # Keep the image tag in sync with bitmagnet.yaml; v0.10.1 is an
+          # unreleased main build (see README).
+          image: ghcr.io/bitmagnet-io/bitmagnet:v0.10.0
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          args:
+            - worker
+            - run
+            - --keys=queue_server,http_server
+          env:
+            - name: TZ
+              value: Europe/Oslo
+            # bitmagnet uses $HOME/.config/bitmagnet for an optional config
+            # file; point it at the writable tmp volume instead of /root.
+            - name: HOME
+              value: /tmp
+            # Default is 1; 3 is the upstream v0.10.0 cap on concurrent
+            # processor calls (processSemaphore=3). Raising it above 3 only
+            # blocks extra handlers on the semaphore while holding queue row
+            # locks; add replicas instead.
+            - name: PROCESSOR_CONCURRENCY
+              value: "3"
+            # With a personal TMDB key the default is 20 req/s per process. Two
+            # queue replicas would allow 40 req/s, so split TMDB's fair-use
+            # budget: 10 req/s per process * 2 replicas = 20 req/s aggregate.
+            # Without bitmagnet-tmdb bitmagnet forces the shared demo key's
+            # 1 req/s limit and ignores this setting.
+            - name: TMDB_RATE_LIMIT
+              value: 100ms
+            - name: POSTGRES_HOST
+              value: bitmagnet-postgres
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_NAME
+              value: bitmagnet
+            - name: POSTGRES_USER
+              value: bitmagnet
+            - name: POSTGRES_SSL_MODE
+              value: disable
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bitmagnet-db
+                  key: password
+            - name: TMDB_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: bitmagnet-tmdb
+                  key: api-key
+                  optional: true
+          ports:
+            - name: http
+              containerPort: 3333
+              protocol: TCP
+          # The main Deployment runs the embedded goose migrations before the
+          # queue pod's initContainer releases it; allow extra time for that.
+          startupProbe:
+            httpGet:
+              path: /webui/
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          # /status reports postgres and tmdb health; the DHT check is inactive
+          # on queue workers because dht_crawler does not run here.
+          readinessProbe:
+            httpGet:
+              path: /status
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /webui/
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

@@ -312,10 +312,14 @@ protects every request and forwards to
 
 The DHT node listens on 3334/UDP and is published on the shared MetalLB VIP
 `192.168.6.99`; UniFi must forward UDP 3334 for public DHT reachability, while
-outbound crawling works without it. The database password, outpost token and
-optional personal TMDB key live in the hand-created `bitmagnet-db`,
+outbound crawling works without it. Queue classification runs in a separate
+two-replica `bitmagnet-queue` Deployment so it can scale past v0.10.0's
+per-process concurrency cap; the singleton `bitmagnet` Deployment runs the DHT
+crawler and HTTP server, and a one-shot `bitmagnet-queue-index-v1` Job applies
+the queue fetch index fix after migrations. The database password, outpost
+token and optional personal TMDB key live in the hand-created `bitmagnet-db`,
 `bitmagnet-authentik-outpost` and `bitmagnet-tmdb` Secrets in `bitmagnet`.
-Metrics are scraped by
+Metrics from both Deployments are scraped by
 [`monitoring/resources/servicemonitors/bitmagnet.yaml`](monitoring/resources/servicemonitors/bitmagnet.yaml).
 See [`apps/bitmagnet/README.md`](../apps/bitmagnet/README.md) for first-run
 checks, the Authentik objects and volume growth.

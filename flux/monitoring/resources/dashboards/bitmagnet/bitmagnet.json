@@ -15,7 +15,7 @@
       }
     ]
   },
-  "description": "Bitmagnet DHT crawler and torrent metadata index: crawl rate, routing table, queue, DHT/responder and meta-info metrics, logs, plus pod and PostgreSQL volume health.",
+  "description": "Bitmagnet DHT crawler, torrent metadata index and queue workers: crawl rate, routing table, queue, DHT/responder and meta-info metrics, logs, plus pod and PostgreSQL volume health.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -40,7 +40,7 @@
         "type": "prometheus",
         "uid": "thanos"
       },
-      "description": "Whether Prometheus can scrape the bitmagnet /metrics endpoint.",
+      "description": "Whether Prometheus can scrape every bitmagnet /metrics endpoint (crawler/HTTP and queue workers).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -111,7 +111,7 @@
             "uid": "thanos"
           },
           "editorMode": "code",
-          "expr": "max(up{namespace=\"bitmagnet\", service=\"bitmagnet\"})",
+          "expr": "min(up{namespace=\"bitmagnet\", service=~\"bitmagnet|bitmagnet-queue\"})",
           "legendFormat": "Bitmagnet Status",
           "refId": "A",
           "instant": true,
@@ -345,7 +345,7 @@
         "type": "prometheus",
         "uid": "thanos"
       },
-      "description": "Resident memory of the bitmagnet process.",
+      "description": "Resident memory of each bitmagnet process (crawler/HTTP and queue workers).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -427,8 +427,8 @@
             "uid": "thanos"
           },
           "editorMode": "code",
-          "expr": "bitmagnet_process_resident_memory_bytes{job=\"bitmagnet\"}",
-          "legendFormat": "Process memory",
+          "expr": "sum by (pod) (bitmagnet_process_resident_memory_bytes{job=~\"bitmagnet|bitmagnet-queue\"})",
+          "legendFormat": "{{pod}}",
           "refId": "A",
           "range": true
         }
@@ -538,7 +538,7 @@
         "type": "prometheus",
         "uid": "thanos"
       },
-      "description": "Queue jobs by queue and status. The metric is a gauge (current row counts).",
+      "description": "Queue jobs by queue and status. The metric is a database-wide gauge (current row counts), deduplicated across processes with max().",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -620,7 +620,7 @@
             "uid": "thanos"
           },
           "editorMode": "code",
-          "expr": "sum by (queue, status) (bitmagnet_queue_jobs_total{job=\"bitmagnet\"})",
+          "expr": "max by (queue, status) (bitmagnet_queue_jobs_total{job=~\"bitmagnet|bitmagnet-queue\"})",
           "legendFormat": "{{queue}} / {{status}}",
           "refId": "A",
           "range": true
@@ -2086,7 +2086,7 @@
         "type": "prometheus",
         "uid": "thanos"
       },
-      "description": "Container CPU usage rate in the bitmagnet namespace.",
+      "description": "Container CPU usage rate per pod/container in the bitmagnet namespace (crawler/HTTP, queue workers and PostgreSQL).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2169,8 +2169,8 @@
             "uid": "thanos"
           },
           "editorMode": "code",
-          "expr": "sum by (container) (rate(container_cpu_usage_seconds_total{namespace=\"bitmagnet\", container!=\"\", container!=\"POD\"}[$__rate_interval]))",
-          "legendFormat": "{{container}}",
+          "expr": "sum by (pod, container) (rate(container_cpu_usage_seconds_total{namespace=\"bitmagnet\", container!=\"\", container!=\"POD\"}[$__rate_interval]))",
+          "legendFormat": "{{pod}} / {{container}}",
           "refId": "A",
           "range": true
         }
@@ -2183,7 +2183,7 @@
         "type": "prometheus",
         "uid": "thanos"
       },
-      "description": "Container working set memory in the bitmagnet namespace.",
+      "description": "Container working set memory per pod/container in the bitmagnet namespace (crawler/HTTP, queue workers and PostgreSQL).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2265,8 +2265,8 @@
             "uid": "thanos"
           },
           "editorMode": "code",
-          "expr": "sum by (container) (container_memory_working_set_bytes{namespace=\"bitmagnet\", container!=\"\", container!=\"POD\"})",
-          "legendFormat": "{{container}}",
+          "expr": "sum by (pod, container) (container_memory_working_set_bytes{namespace=\"bitmagnet\", container!=\"\", container!=\"POD\"})",
+          "legendFormat": "{{pod}} / {{container}}",
           "refId": "A",
           "range": true
         }

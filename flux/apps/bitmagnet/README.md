@@ -14,13 +14,15 @@ The web UI is at <https://bitmagnet.glem.men>, behind the
 | Resource | Purpose |
 |---|---|
 | `postgres.yaml` | `bitmagnet-postgres` StatefulSet, 50 GiB `nvme-rbd` volume |
-| `bitmagnet.yaml` | bitmagnet Deployment, internal HTTP Service and DHT LoadBalancer Service |
+| `bitmagnet.yaml` | Singleton `bitmagnet` Deployment (`dht_crawler`, `http_server`), internal HTTP Service and DHT LoadBalancer Service |
+| `queue.yaml` | Scalable `bitmagnet-queue` Deployment (`queue_server`, `http_server`) and metrics Service |
+| `queue-index.yaml` | One-shot `bitmagnet-queue-index-v1` Job applying the v0.10.0 queue index fix |
 | `authentik-outpost.yaml` | Dedicated Authentik proxy outpost for `bitmagnet.glem.men` |
 | `ingress.yaml` | Traefik Ingress -> outpost `:9000` -> bitmagnet `:3333` |
 
-The container runs as UID/GID 1000 with a read-only root filesystem. Only
-`/tmp` is writable (an `emptyDir`), and no Kubernetes service-account token is
-mounted.
+The bitmagnet containers run as UID/GID 1000 with a read-only root filesystem.
+Only `/tmp` is writable (an `emptyDir`), and no Kubernetes service-account
+token is mounted.
 
 ## Secrets
 
@@ -54,18 +56,18 @@ database password. Flux retries the Kustomization until both exist.
 
 bitmagnet classifies content through TMDB. The image ships a shared demo key
 that is limited to one request per second and logs a warning at startup. To use
-a personal key, create this Secret and restart the Deployment:
+a personal key, create this Secret and restart both Deployments:
 
 ```sh
 kubectl -n bitmagnet create secret generic bitmagnet-tmdb \
   --from-literal=api-key='<TMDB v3 API key>'
 
-kubectl -n bitmagnet rollout restart deployment/bitmagnet
+kubectl -n bitmagnet rollout restart deployment/bitmagnet deployment/bitmagnet-queue
 ```
 
-The Deployment references the Secret with `optional: true`, so leaving it out
+Both Deployments reference the Secret with `optional: true`, so leaving it out
 is fine. A key that TMDB rejects makes the periodic TMDB health check fail and
-the pod stays not-ready at `/status`.
+the pods stay not-ready at `/status`.
 
 ## Database
 
@@ -80,7 +82,9 @@ a standalone PostgreSQL database like ARTEX.
 The database is internal-only and reachable at
 `bitmagnet-postgres.bitmagnet.svc.cluster.local:5432`. Goose migrations run
 automatically at startup; the first start logs
-`goose: successfully migrated database to version: 19`.
+`goose: successfully migrated database to version: 19`. After the migrations
+reach version 19, the `bitmagnet-queue-index-v1` Job applies the queue dequeue
+index changes described under [Performance tuning](#performance-tuning).
 
 The 50 GiB `bitmagnet-postgres-ceph` volume is on `nvme-rbd` and expandable.
 Upstream estimates roughly 80 GiB per 10 million torrents, so watch the volume:
@@ -97,25 +101,56 @@ re-crawlable metadata and can be rebuilt if it is lost.
 
 ## Performance tuning
 
-The Deployment raises `DHT_CRAWLER_SCALING_FACTOR` from 10 to 20 and sets
-`PROCESSOR_CONCURRENCY=3` (the default is 1; bitmagnet internally caps
-concurrent processor calls at 3). This increases DHT/metadata pipeline
-concurrency and clears the classification queue faster; watch the Bitmagnet
-Grafana dashboard (crawl rate, queue backlog, metadata requester concurrency,
-RSS and volume usage) and lower the scaling factor if memory approaches the
-1 GiB limit. `DHT_CRAWLER_SAVE_FILES_THRESHOLD` is raised from the default 100
-to `2147483647` so all files in multi-file torrents are indexed (0 means save
-no files, not unlimited). This increases database writes and file row count;
-torrents previously marked `over_threshold` are re-fetched by the crawler as
-they are rediscovered.
+The workers are split across two Deployments because bitmagnet v0.10.0 caps a
+single process at 3 concurrent processor calls (`processSemaphore=3`, with
+persistence serialized by `persistSemaphore=1`):
+
+- `bitmagnet.yaml` runs `--keys=dht_crawler,http_server` and must remain a
+  singleton (`Recreate`): one crawler and one embedded DHT node per cluster,
+  never two pods against the same index at once.
+- `queue.yaml` runs `--keys=queue_server,http_server` with 2 replicas and
+  `PROCESSOR_CONCURRENCY=3` per process. Queue dequeue uses
+  `SELECT ... FOR UPDATE SKIP LOCKED`, so multiple queue servers consume
+  distinct jobs safely and two replicas provide 6 concurrent processor calls
+  instead of 3. Scale `deployment/bitmagnet-queue` replicas to add more (3
+  processor calls per pod). Do not set `PROCESSOR_CONCURRENCY` above 3 in
+  v0.10.0: extra handlers only block on the hard-coded semaphore while holding
+  queue job row locks.
+- The queue Deployment's `wait-for-schema` initContainer waits for the main
+  Deployment's embedded goose migrations to reach version 19 before starting,
+  avoiding concurrent lazy migrations from several pods; bump its version check
+  when upgrading to an image with new migrations.
+- `DHT_CRAWLER_SCALING_FACTOR` is raised from 10 to 20 on the crawler. Raising
+  it further does not speed up the queue; it increases ingestion and memory
+  use. Watch the Bitmagnet Grafana dashboard (crawl rate, queue backlog,
+  metadata requester concurrency, process RSS and volume usage) and lower the
+  scaling factor if memory approaches the 1 GiB limit.
+- `DHT_CRAWLER_SAVE_FILES_THRESHOLD` is raised from the default 100 to
+  `2147483647` so all files in multi-file torrents are indexed (0 means save no
+  files, not unlimited). This increases database writes and file row count;
+  torrents previously marked `over_threshold` are re-fetched by the crawler as
+  they are rediscovered.
+- A personal TMDB key (`bitmagnet-tmdb`) is important for classification
+  throughput: the shared demo key is forced to 1 request/second (burst 8) and
+  ignores `TMDB_RATE_LIMIT`. With a personal key the default is 20
+  requests/second per process; `queue.yaml` sets `TMDB_RATE_LIMIT=100ms` per
+  replica so two queue replicas stay at about 20 requests/second aggregate.
+  The crawler/HTTP Deployment still reads the key for its `/status` health
+  check. Restart both Deployments after changing the Secret.
+- `queue-index.yaml` applies the upstream queue fetch index fix
+  (bitmagnet#496) once the migrations reach version 19: it creates
+  `queue_jobs_fetch_order_idx` on
+  `(queue, (status = 'retry'), priority, run_after, id)` for pending/retry jobs
+  and drops the unused `queue_jobs_queue_payload_idx` GIN index. Without the
+  index, every dequeue sorts the whole pending/retry backlog and gets slower as
+  the queue grows.
 
 PostgreSQL runs with `shared_buffers=512MB`, `effective_cache_size=1536MB`,
 `work_mem=16MB`, `maintenance_work_mem=256MB`, `max_wal_size=2GB`,
 `checkpoint_completion_target=0.9` and `synchronous_commit=off`.
 `synchronous_commit=off` trades loss of the most recent transactions on a
 crash for faster writes, which is acceptable because the index is
-re-crawlable. A personal TMDB key (`bitmagnet-tmdb`) avoids the shared demo
-key's 1 request/second limit if movie/TV classification is the bottleneck.
+re-crawlable.
 
 ## DHT port
 
@@ -159,31 +194,38 @@ The UI uses GraphQL over HTTP; no special WebSocket configuration is required.
 ## First run and validation
 
 ```sh
-kubectl -n bitmagnet get pods,pvc
+kubectl -n bitmagnet get pods,pvc,jobs
 kubectl -n bitmagnet logs deployment/bitmagnet --tail=100
+kubectl -n bitmagnet logs deployment/bitmagnet-queue --tail=100
 kubectl -n bitmagnet port-forward service/bitmagnet 3333:3333
 curl -fsS http://127.0.0.1:3333/status
 ```
 
-Expected log lines are the goose migration, the three workers
-(`dht_crawler`, `http_server`, `queue_server`) starting, and the default-TMDB
-warning unless a personal key is configured. `/status` reports `postgres`,
-`dht` and `tmdb`; the DHT check can be down for the first minute or two until
-the crawler receives its first responses.
+Expected log lines are the goose migration, `dht_crawler` and `http_server` on
+the main Deployment, `http_server` and `queue_server` on the queue pods, the
+`bitmagnet-queue-index-v1` Job completing after the migrations, and the
+default-TMDB warning unless a personal key is configured. `/status` on the
+main pod reports `postgres`, `dht` and `tmdb`; the DHT check can be down for
+the first minute or two until the crawler receives its first responses. Queue
+pods report `postgres` and `tmdb` because the DHT check is inactive there.
 
 With the Ingress and outpost in place, <https://bitmagnet.glem.men> redirects
 to Authentik and returns to the UI after login.
 
-Metrics are exposed at `/metrics` on `3333` and scraped by the `bitmagnet`
-ServiceMonitor in `monitoring`.
+Metrics are exposed at `/metrics` on `3333`; the `bitmagnet` ServiceMonitor
+scrapes the crawler/HTTP Service and the `bitmagnet-queue` ServiceMonitor
+scrapes the queue-worker Service. Both Deployments name their container
+`bitmagnet`, so the dashboard's Loki log panels include both.
 
 ## Updating
 
 bitmagnet is pinned to `v0.10.0`, the latest GitHub release. The registry also
 publishes a `v0.10.1` tag built from unreleased `main` (the
 `v0.10.1-beta.1` commit) with no GitHub release; do not switch to it just
-because the registry has the tag. Bump the image tag in `bitmagnet.yaml` when
-upstream publishes a release and let Flux reconcile; database migrations run
-at startup. Back up the database before a major upgrade if the index matters.
-PostgreSQL major-version upgrades are not in-place: dump the database and
-restore it into a new volume/instance instead of changing the image tag alone.
+because the registry has the tag. Bump the image tag in both `bitmagnet.yaml`
+and `queue.yaml` when upstream publishes a release and let Flux reconcile;
+bump the queue `wait-for-schema` version check if the release adds migrations.
+Database migrations run at startup. Back up the database before a major upgrade
+if the index matters. PostgreSQL major-version upgrades are not in-place: dump
+the database and restore it into a new volume/instance instead of changing the
+image tag alone.

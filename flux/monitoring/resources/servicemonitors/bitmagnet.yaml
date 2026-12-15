@@ -1,6 +1,12 @@
 # Bitmagnet exposes Prometheus metrics on the same port as the web UI
-# (:3333/metrics). Only the internal `bitmagnet` HTTP Service is scraped; the
-# LoadBalancer DHT Service has no HTTP port.
+# (:3333/metrics). The crawler/HTTP Deployment is scraped through the
+# `bitmagnet` Service, and the scalable queue-worker Deployment through the
+# `bitmagnet-queue` Service. The LoadBalancer DHT Service has no HTTP port.
+#
+# Queue workers run the same code and expose crawler/DHT collectors (mostly
+# empty/zero) and the database-wide bitmagnet_queue_jobs_total gauge. The
+# crawler/HTTP process already reports those, so they are dropped from the queue
+# scrape to avoid duplicate series; queue process/Go metrics are kept.
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -13,8 +19,32 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: bitmagnet
+  jobLabel: app.kubernetes.io/name
   endpoints:
     - port: http
       path: /metrics
       interval: 60s
       scrapeTimeout: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: bitmagnet-queue
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - bitmagnet
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bitmagnet-queue
+  jobLabel: app.kubernetes.io/name
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 60s
+      scrapeTimeout: 30s
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: bitmagnet_(queue_jobs_total|dht_crawler_persisted_total|dht_ktable_.*|dht_server_.*|dht_responder_.*|meta_info_requester_.*)
+          action: drop

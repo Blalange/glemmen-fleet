@@ -1,0 +1,82 @@
+# One-shot queue_jobs index maintenance for bitmagnet v0.10.0.
+#
+# v0.10.0 dequeues jobs with ORDER BY status = 'retry', priority, run_after, id.
+# Sorting by the computed boolean status = 'retry' cannot use an index, so as
+# the pending backlog grows Postgres sorts every pending/retry row on each job
+# fetch (upstream issue #496). The unused GIN index on (queue, payload) is also
+# maintained on every queue write. Both are fixed by an upstream migration that
+# is not in v0.10.0, so this Job waits for the embedded goose migrations to
+# reach version 19 and then applies the index changes idempotently.
+#
+# CREATE/DROP INDEX CONCURRENTLY cannot run in a transaction block; each psql
+# -c call is its own autocommit statement.
+#
+# The Job name is versioned because Job pod templates are immutable; use a new
+# Job name for any future change to this SQL.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bitmagnet-queue-index-v1
+  labels:
+    app.kubernetes.io/name: bitmagnet-queue-index
+    app.kubernetes.io/instance: bitmagnet
+    app.kubernetes.io/part-of: bitmagnet
+spec:
+  backoffLimit: 6
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bitmagnet-queue-index
+        app.kubernetes.io/instance: bitmagnet
+        app.kubernetes.io/part-of: bitmagnet
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: queue-index
+          image: docker.io/library/postgres:18.6-alpine
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: PGHOST
+              value: bitmagnet-postgres
+            - name: PGPORT
+              value: "5432"
+            - name: PGDATABASE
+              value: bitmagnet
+            - name: PGUSER
+              value: bitmagnet
+            - name: PGSSLMODE
+              value: disable
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: bitmagnet-db
+                  key: password
+            - name: HOME
+              value: /tmp
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              until psql -tAc "SELECT to_regclass('public.queue_jobs') IS NOT NULL AND COALESCE((SELECT max(version_id) FROM goose_db_version WHERE is_applied), 0) >= 19" 2>/dev/null | grep -qx t; do
+                sleep 2
+              done
+              psql -v ON_ERROR_STOP=1 -c "CREATE INDEX CONCURRENTLY IF NOT EXISTS queue_jobs_fetch_order_idx ON queue_jobs (queue, (status = 'retry'), priority, run_after, id) WHERE status IN ('pending', 'retry')"
+              psql -v ON_ERROR_STOP=1 -c "DROP INDEX CONCURRENTLY IF EXISTS queue_jobs_queue_payload_idx"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

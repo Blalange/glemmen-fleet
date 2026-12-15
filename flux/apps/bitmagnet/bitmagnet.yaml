@@ -1,8 +1,9 @@
-# Bitmagnet: self-hosted BitTorrent DHT crawler and metadata index. The single
-# process runs all three workers (dht_crawler, queue_server, http_server); the
-# web UI, GraphQL API, /status health endpoint and /metrics are on 3333, and
-# the DHT server listens for UDP queries on 3334. Only metadata is stored; no
-# torrent content is downloaded.
+# Bitmagnet: self-hosted BitTorrent DHT crawler and metadata index. This
+# Deployment is the singleton crawler/HTTP worker (dht_crawler, http_server);
+# queue classification runs in the separate scalable `bitmagnet-queue`
+# Deployment (queue.yaml). The web UI, GraphQL API, /status health endpoint and
+# /metrics are on 3333, and the DHT server listens for UDP queries on 3334.
+# Only metadata is stored; no torrent content is downloaded.
 #
 # The web UI has no built-in authentication, so the Ingress only reaches the
 # Authentik proxy outpost in this namespace. The HTTP Service is ClusterIP and
@@ -65,8 +66,9 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 3
-  # One crawler and one embedded DHT node per cluster; never run two pods
-  # against the same index at the same time.
+  # This Deployment runs the singleton dht_crawler and http_server workers;
+  # never run two pods against the same index at the same time. Queue workers
+  # are scaled separately in queue.yaml.
   strategy:
     type: Recreate
   selector:
@@ -104,7 +106,7 @@ spec:
           args:
             - worker
             - run
-            - --all
+            - --keys=dht_crawler,http_server
           env:
             - name: TZ
               value: Europe/Oslo
@@ -112,14 +114,12 @@ spec:
             # file; point it at the writable tmp volume instead of /root.
             - name: HOME
               value: /tmp
-            # The defaults are scaling_factor=10 and processor.concurrency=1.
-            # Raising the crawler scaling increases the DHT/metadata pipeline
-            # concurrency and buffers; 3 is the upstream cap on concurrent
-            # processor calls (processSemaphore=3).
+            # DHT crawler scaling multiplies crawler pipeline concurrency and
+            # buffers; 20 is already above the upstream default of 10. Queue
+            # classification concurrency is configured per worker in queue.yaml
+            # (v0.10.0 caps each process at 3 concurrent processor calls).
             - name: DHT_CRAWLER_SCALING_FACTOR
               value: "20"
-            - name: PROCESSOR_CONCURRENCY
-              value: "3"
             # Index all files in multi-file torrents instead of truncating at
             # the default threshold of 100. 0 does not mean unlimited; this
             # value is effectively unlimited (bitmagnet caps metadata at
@@ -142,8 +142,9 @@ spec:
                 secretKeyRef:
                   name: bitmagnet-db
                   key: password
-            # Optional personal TMDB key. When the Secret is absent the
-            # variable is unset and bitmagnet falls back to its shared demo
+            # Optional personal TMDB key. This Deployment needs it for its
+            # /status health check; queue workers also read it (queue.yaml).
+            # When the Secret is absent bitmagnet falls back to its shared demo
             # key, limited to one request per second.
             - name: TMDB_API_KEY
               valueFrom:
