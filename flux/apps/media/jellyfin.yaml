@@ -50,6 +50,14 @@ spec:
               value: Europe/Oslo
             - name: JELLYFIN_PublishedServerUrl
               value: https://jellyfin.glem.men
+            # Cap FFmpeg's input probe. The 1G/200M defaults make each
+            # transcode read tens of seconds into large remuxes with sparse
+            # PGS subtitle tracks on CephFS, exceeding the client's HLS
+            # segment timeout before the first frame is produced.
+            - name: JELLYFIN_FFmpeg__probesize
+              value: "100M"
+            - name: JELLYFIN_FFmpeg__analyzeduration
+              value: "20M"
           ports:
             - name: http
               containerPort: 8096
