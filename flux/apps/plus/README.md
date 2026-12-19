@@ -28,10 +28,10 @@ required scan entry`) and incur high write amplification on updates.
 
 ## Encoding Workers
 
-- `plus-worker-default`: CPU encoding pool.
-- `plus-worker-gpu`: NVENC GPU encoding pool scheduled on `glemmen250`
-  (`glem.men/gpu: "true"`, `nvidia.com/gpu: 1`). `runtimeClassName` is left
-  empty because Talos exposes GPUs through CDI/NRI.
+- `plus-worker-default`: CPU encoding pool, 3 replicas (`hwaccel: none`).
+  Each worker requests 2Gi memory with a 16Gi limit so 4K 10-bit AV1 CPU
+  encodes have sufficient headroom.
+- The GPU worker pool was removed; deployment is CPU-only.
 
 ## Required Secrets
 
@@ -92,7 +92,7 @@ above and restart `deploy/plus-api`.
 ```sh
 kubectl -n plus get helmrepository,helmrelease,pods,pvc,svc,ingress,certificate
 kubectl -n plus logs deploy/plus-api --tail=60
-kubectl -n plus logs deploy/plus-worker-gpu --tail=30
+kubectl -n plus logs deploy/plus-worker-default --tail=30
 curl -fsS https://imgproxy.glem.men/health
 curl -fsS https://plus.blalange.org/api/v0/version
 ```
