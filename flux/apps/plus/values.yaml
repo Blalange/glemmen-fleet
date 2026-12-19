@@ -1,0 +1,140 @@
+imagePullSecrets:
+  - name: ghcr-pull
+
+ingress:
+  enabled: true
+  className: traefik
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod-http01
+  hosts:
+    - host: plus.blalange.org
+      paths: []
+  tls:
+    - secretName: plus-blalange-org-tls
+      hosts:
+        - plus.blalange.org
+
+api:
+  image:
+    repository: ghcr.io/blalange/plus-api
+    tag: "0.1.0"
+  replicaCount: 1
+  auth:
+    existingSecret: plus-auth
+    jwtSecretKey: jwt-secret
+    workerTokenKey: worker-token
+    authentikClientSecretKey: authentik-client-secret
+    enableTestAuth: false
+    authentik:
+      enabled: true
+      issuer: "https://auth.blalange.org"
+      clientId: ""
+      redirectUri: "https://plus.blalange.org/auth/callback"
+  extraEnv:
+    - name: PLUS_AUTHENTIK_CLIENT_ID
+      valueFrom:
+        secretKeyRef:
+          name: plus-auth
+          key: authentik-client-id
+
+web:
+  image:
+    repository: ghcr.io/blalange/plus-web
+    tag: "0.1.0"
+  replicaCount: 1
+  publicOrigin: "https://plus.blalange.org"
+
+workers:
+  enabled: true
+  image:
+    repository: ghcr.io/blalange/plus-worker
+    tag: "0.1.0"
+  pools:
+    default:
+      enabled: true
+      replicaCount: 1
+      hwaccel: "none"
+      scratchVolume:
+        type: emptyDir
+        sizeLimit: 20Gi
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+        limits:
+          memory: 4Gi
+    gpu:
+      enabled: true
+      replicaCount: 1
+      hwaccel: "nvenc"
+      # Talos exposes GPUs via CDI/NRI without a dedicated nvidia RuntimeClass.
+      runtimeClassName: ""
+      nodeSelector:
+        glem.men/gpu: "true"
+      scratchVolume:
+        type: emptyDir
+        sizeLimit: 30Gi
+      resources:
+        requests:
+          cpu: 500m
+          memory: 2Gi
+        limits:
+          memory: 6Gi
+          nvidia.com/gpu: 1
+
+imgproxy:
+  enabled: true
+  publicUrl: "https://imgproxy.glem.men"
+  allowPrivateSources: true
+  ingress:
+    enabled: true
+    className: traefik
+    hosts:
+      - host: imgproxy.glem.men
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+
+# Dedicated PostgreSQL 17 on nvme-rbd rather than YugabyteDB: Blålange+
+# full-text search executes multi-term prefix tsquery scans against GIN
+# expression indexes, which hits YugabyteDB ybgin's single-scan-entry limit.
+postgres:
+  enabled: true
+  auth:
+    user: plus
+    database: plus
+    existingSecret: plus-db
+    existingSecretPasswordKey: postgres-password
+  persistence:
+    enabled: true
+    storageClassName: nvme-rbd
+    size: 20Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+
+s3:
+  enabled: false
+
+externalS3:
+  endpoint: "http://rook-ceph-rgw-fast.rook-ceph.svc.cluster.local:80"
+  publicEndpoint: "https://s3.glem.men"
+  region: "us-east-1"
+  bucket: "plus-media"
+  forcePathStyle: true
+  autoCreateBucket: false
+  autoConfigureCors: true
+  existingSecret: plus-ceph-s3
+  existingSecretAccessKeyIdKey: access-key-id
+  existingSecretSecretAccessKeyKey: secret-access-key
+
+valkey:
+  enabled: true
+  auth:
+    enabled: false
+  persistence:
+    enabled: false

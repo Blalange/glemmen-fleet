@@ -6,6 +6,9 @@
 #                                    thisisaveryshortdomain.asso.eu.org
 #   cloudflare-api-token-glem-men -> glem.men
 #
+# Single-host domains without a Cloudflare DNS-01 token in the cluster
+# (for example plus.blalange.org) can use letsencrypt-prod-http01 on Traefik.
+#
 # Both secrets must exist in the cert-manager namespace:
 #
 #   kubectl create secret generic cloudflare-api-token -n cert-manager \
@@ -78,3 +81,17 @@ spec:
             apiTokenSecretRef:
               name: cloudflare-api-token-glem-men
               key: api-token
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod-http01
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-prod-http01-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik

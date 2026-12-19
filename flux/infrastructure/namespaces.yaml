@@ -186,3 +186,8 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: mining
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: plus
