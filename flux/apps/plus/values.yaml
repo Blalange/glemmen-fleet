@@ -18,6 +18,7 @@ api:
   image:
     repository: ghcr.io/blalange/plus-api
     tag: "0.1.0"
+    pullPolicy: Always
   replicaCount: 1
   auth:
     existingSecret: plus-auth
