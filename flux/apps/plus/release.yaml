@@ -23,10 +23,15 @@ spec:
       sourceRef:
         kind: HelmRepository
         name: plus
+  # The GPU worker pool is Pending while media/jellyfin holds both GPUs on
+  # glemmen250. Avoid Helm waiting and uninstall-remediating the whole release
+  # until a GPU becomes available; Flux still reconciles every manifest.
   install:
+    disableWait: true
     remediation:
       retries: 3
   upgrade:
+    disableWait: true
     remediation:
       retries: 3
       remediateLastFailure: true
