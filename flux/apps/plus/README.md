@@ -28,10 +28,14 @@ required scan entry`) and incur high write amplification on updates.
 
 ## Encoding Workers
 
-- `plus-worker-default`: CPU encoding pool, 3 replicas (`hwaccel: none`).
-  Each worker requests 2Gi memory with a 16Gi limit so 4K 10-bit AV1 CPU
-  encodes have sufficient headroom.
+- `plus-worker-default`: CPU encoding pool (`hwaccel: none`) autoscaled by KEDA
+  between 1 and 4 replicas based on the PostgreSQL queue depth (`pending`,
+  `claimed` and `running` jobs in `encoding_jobs`, one job per worker).
+  Each worker requests and limits 16Gi memory so 4K 10-bit AV1 CPU encodes
+  have sufficient headroom.
 - The GPU worker pool was removed; deployment is CPU-only.
+- KEDA is installed by the `infrastructure` Kustomization from
+  `flux/infrastructure/keda`.
 
 ## Required Secrets
 
@@ -90,7 +94,7 @@ above and restart `deploy/plus-api`.
 ## Validation
 
 ```sh
-kubectl -n plus get helmrepository,helmrelease,pods,pvc,svc,ingress,certificate
+kubectl -n plus get helmrepository,helmrelease,pods,pvc,svc,ingress,certificate,scaledobject,triggerauthentication
 kubectl -n plus logs deploy/plus-api --tail=60
 kubectl -n plus logs deploy/plus-worker-default --tail=30
 curl -fsS https://imgproxy.glem.men/health

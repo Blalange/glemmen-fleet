@@ -53,7 +53,9 @@ workers:
   pools:
     default:
       enabled: true
-      replicaCount: 3
+      replicaCount: 1
+      autoscaling:
+        enabled: true
       hwaccel: "none"
       scratchVolume:
         type: emptyDir
@@ -61,8 +63,9 @@ workers:
       resources:
         requests:
           cpu: 500m
-          memory: 2Gi
-        # 4K 10-bit AV1 CPU encodes exceed 4Gi; allow headroom for ffmpeg/SVT-AV1.
+          memory: 16Gi
+        # 4K 10-bit AV1 CPU encodes exceed 4Gi; memory requests match limits
+        # so heavy jobs only schedule on nodes with enough headroom.
         limits:
           memory: 16Gi
 

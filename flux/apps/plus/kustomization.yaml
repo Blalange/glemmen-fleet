@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: plus
 resources:
   - release.yaml
+  - keda.yaml
 configMapGenerator:
   - name: plus-values
     files:

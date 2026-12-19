@@ -14,6 +14,7 @@ resources:
   - metallb/
   - metrics-server/
   - descheduler/
+  - keda/
   - yugabyte/
   - nfd/
   - gpu-operator/

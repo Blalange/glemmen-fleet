@@ -1,0 +1,41 @@
+# Scale the CPU worker pool based on the PostgreSQL job queue.
+# Each worker executes exactly one job at a time, so the count of jobs that are
+# pending, claimed or running maps directly to the desired number of workers.
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: plus-worker-default-postgres
+spec:
+  secretTargetRef:
+    - parameter: password
+      name: plus-db
+      key: postgres-password
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: plus-worker-default
+spec:
+  scaleTargetRef:
+    name: plus-worker-default
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  pollingInterval: 15
+  cooldownPeriod: 300
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+  triggers:
+    - type: postgresql
+      authenticationRef:
+        name: plus-worker-default-postgres
+      metadata:
+        host: plus-postgres.plus.svc.cluster.local
+        port: "5432"
+        userName: plus
+        dbName: plus
+        sslmode: disable
+        query: "SELECT COUNT(*)::float8 FROM jobs WHERE status IN ('pending', 'claimed', 'running')"
+        targetQueryValue: "1"

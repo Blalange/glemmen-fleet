@@ -1,0 +1,27 @@
+# KEDA - event-driven autoscaling for Blålange+ encoding workers.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: keda
+spec:
+  interval: 1h
+  url: https://kedacore.github.io/charts
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: keda
+spec:
+  interval: 1h
+  timeout: 10m
+  chart:
+    spec:
+      chart: keda
+      version: 2.21.2
+      sourceRef:
+        kind: HelmRepository
+        name: keda
+  valuesFrom:
+    - kind: ConfigMap
+      name: keda-values
+      valuesKey: values.yaml
