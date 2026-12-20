@@ -1,6 +1,7 @@
 # Scale the CPU worker pool based on the PostgreSQL job queue.
-# Each worker executes exactly one job at a time, so the count of jobs that are
-# pending, claimed or running maps directly to the desired number of workers.
+# Workers run light (probe/loudness/subtitles/thumbnails) and heavy (encode)
+# slots concurrently; the pending/claimed/running job count still drives the
+# desired number of worker pods.
 apiVersion: keda.sh/v1alpha1
 kind: TriggerAuthentication
 metadata:

@@ -30,7 +30,8 @@ required scan entry`) and incur high write amplification on updates.
 
 - `plus-worker-default`: CPU encoding pool (`hwaccel: none`) autoscaled by KEDA
   between 1 and 4 replicas based on the PostgreSQL queue depth (`pending`,
-  `claimed` and `running` jobs in `encoding_jobs`, one job per worker).
+  `claimed` and `running` jobs in `jobs`; workers run separate light and heavy
+  job slots concurrently).
   Each worker requests and limits 16Gi memory so 4K 10-bit AV1 CPU encodes
   have sufficient headroom.
 - The GPU worker pool was removed; deployment is CPU-only.
