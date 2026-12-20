@@ -17,9 +17,12 @@ ingress:
 api:
   image:
     repository: ghcr.io/blalange/plus-api
-    tag: "0.5.0"
+    tag: "0.6.0"
     pullPolicy: Always
   replicaCount: 1
+  config:
+    upload:
+      singlePutMaxBytes: 134217728
   auth:
     existingSecret: plus-auth
     jwtSecretKey: jwt-secret
