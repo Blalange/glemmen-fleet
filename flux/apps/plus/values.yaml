@@ -17,7 +17,7 @@ ingress:
 api:
   image:
     repository: ghcr.io/blalange/plus-api
-    tag: "0.7.2"
+    tag: "0.8.0"
     pullPolicy: Always
   replicaCount: 1
   config:
@@ -44,7 +44,7 @@ api:
 web:
   image:
     repository: ghcr.io/blalange/plus-web
-    tag: "0.6.1"
+    tag: "0.7.0"
   replicaCount: 1
   publicOrigin: "https://plus.blalange.org"
 
