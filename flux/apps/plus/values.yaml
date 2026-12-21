@@ -52,7 +52,7 @@ workers:
   enabled: true
   image:
     repository: ghcr.io/blalange/plus-worker
-    tag: "0.3.0"
+    tag: "0.3.1"
   pools:
     default:
       enabled: true
