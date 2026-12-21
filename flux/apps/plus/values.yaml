@@ -62,7 +62,7 @@ workers:
       hwaccel: "none"
       scratchVolume:
         type: emptyDir
-        sizeLimit: 20Gi
+        sizeLimit: 40Gi
       resources:
         requests:
           cpu: 500m
