@@ -44,7 +44,7 @@ api:
 web:
   image:
     repository: ghcr.io/blalange/plus-web
-    tag: "0.8.1"
+    tag: "0.8.2"
   replicaCount: 1
   publicOrigin: "https://plus.blalange.org"
 
@@ -52,7 +52,7 @@ workers:
   enabled: true
   image:
     repository: ghcr.io/blalange/plus-worker
-    tag: "0.2.0"
+    tag: "0.3.0"
   pools:
     default:
       enabled: true
