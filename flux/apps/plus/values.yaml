@@ -17,7 +17,7 @@ ingress:
 api:
   image:
     repository: ghcr.io/blalange/plus-api
-    tag: "0.10.0"
+    tag: "0.11.0"
     pullPolicy: Always
   replicaCount: 1
   config:
@@ -44,7 +44,7 @@ api:
 web:
   image:
     repository: ghcr.io/blalange/plus-web
-    tag: "0.8.2"
+    tag: "0.8.3"
   replicaCount: 1
   publicOrigin: "https://plus.blalange.org"
 
@@ -52,7 +52,7 @@ workers:
   enabled: true
   image:
     repository: ghcr.io/blalange/plus-worker
-    tag: "0.3.1"
+    tag: "0.3.2"
   pools:
     default:
       enabled: true
@@ -62,7 +62,7 @@ workers:
       hwaccel: "none"
       scratchVolume:
         type: emptyDir
-        sizeLimit: 40Gi
+        sizeLimit: 50Gi
       resources:
         requests:
           cpu: 500m
