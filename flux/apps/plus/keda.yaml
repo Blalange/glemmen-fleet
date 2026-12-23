@@ -20,7 +20,7 @@ spec:
   scaleTargetRef:
     name: plus-worker-default
   minReplicaCount: 1
-  maxReplicaCount: 4
+  maxReplicaCount: 7000
   pollingInterval: 15
   cooldownPeriod: 300
   advanced:
