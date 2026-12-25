@@ -181,11 +181,13 @@ PostgreSQL-specific. This directory pins `vxcontrol/pgvector` (PostgreSQL
 16.3 with both extensions) as `pentagi-postgres`, internal-only on
 `pentagi-postgres.pentagi.svc.cluster.local:5432`.
 
-The 50 GiB `pentagi-postgres-ceph` claim is on expandable `nvme-rbd`. The
-official image creates the `pentagi` role/database and applies
-`POSTGRES_PASSWORD` only while the data directory is empty. Changing
-`pentagi-db` later does not change the password inside PostgreSQL; rotate it
-in SQL as well, for example:
+The 50 GiB `pentagi-postgres-ceph` claim is on expandable `nvme-rbd`. It is
+mounted at `/var/lib/postgresql/data`, and `PGDATA` is set to
+`/var/lib/postgresql/data/pgdata` so initdb does not trip over the `lost+found`
+directory at the root of the ext4 RBD volume. The official image creates the
+`pentagi` role/database and applies `POSTGRES_PASSWORD` only while the data
+directory is empty. Changing `pentagi-db` later does not change the password
+inside PostgreSQL; rotate it in SQL as well, for example:
 
 ```sh
 NEW_PW=$(openssl rand -hex 24)

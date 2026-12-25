@@ -6,8 +6,10 @@
 #
 # The database is internal-only: only the PentAGI Deployment reaches it through
 # the headless Service. The password lives in the hand-created `pentagi-db`
-# Secret (key `password`). The image's PGDATA is /var/lib/postgresql/data, so
-# the claim mounts directly there.
+# Secret (key `password`). The image's default PGDATA is
+# /var/lib/postgresql/data; the claim mounts there and PGDATA is pointed at the
+# pgdata/ subdirectory because Ceph RBD ext4 volumes contain lost+found at the
+# mount root, which initdb refuses to use as its data directory.
 #
 # The official entrypoint only creates the role/password while the data
 # directory is empty. Changing `pentagi-db` later does not update the password
@@ -100,6 +102,10 @@ spec:
                 secretKeyRef:
                   name: pentagi-db
                   key: password
+            # Keep the cluster in a subdirectory: the RBD volume root has
+            # lost+found, which initdb refuses to initialize.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
           ports:
             - name: postgres
               containerPort: 5432
