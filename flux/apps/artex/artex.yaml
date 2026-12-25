@@ -101,7 +101,7 @@ spec:
         kubernetes.io/hostname: glemmen80
       containers:
         - name: artex
-          image: ghcr.io/blalange/artex:v0.6.0
+          image: ghcr.io/blalange/artex:v0.7.2
           imagePullPolicy: IfNotPresent
           env:
             - name: ARTEX_PG_DSN
@@ -116,6 +116,13 @@ spec:
             # treating every user as the outpost.
             - name: ARTEX_TRUSTED_PROXIES
               value: 10.42.0.0/16
+            # v0.7.0+ defaults ARTEX_SANDBOX to required, which needs the
+            # artex-runner, artex-worker and artex-egress-proxy containers.
+            # This Deployment runs the panel alone, so opt into upstream's
+            # explicit degraded mode: agent commands still run as uid 10001
+            # on the panel and the server logs a loud SANDBOX IS OFF warning.
+            - name: ARTEX_SANDBOX
+              value: "off"
           ports:
             - name: http
               containerPort: 8787
@@ -130,8 +137,9 @@ spec:
             periodSeconds: 10
             failureThreshold: 30
           readinessProbe:
+            # Checks PostgreSQL reachability as well as the HTTP listener.
             httpGet:
-              path: /api/health
+              path: /api/ready
               port: http
             periodSeconds: 10
             failureThreshold: 3

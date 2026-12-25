@@ -272,8 +272,10 @@ its 20 GiB traffic/task volume and 1 GiB JWT/secret-key volume on `nvme-rbd`
 and is pinned to `glemmen80` for memory and disk headroom. No LLM keys are
 stored in Git or the Deployment; configure providers in **System -> LLM** in
 the UI, where they are encrypted with `keys/secret.key`. Until then the engine
-stays idle. See [`apps/artex/README.md`](../apps/artex/README.md) for the
-image build, secrets, Authentik objects and first-run steps.
+stays idle. The Deployment sets `ARTEX_SANDBOX=off` because the v0.7 sandbox
+runner, worker and egress-proxy components are not deployed. See
+[`apps/artex/README.md`](../apps/artex/README.md) for the image build, sandbox
+mode, secrets, Authentik objects and first-run steps.
 
 ## Bokami
 

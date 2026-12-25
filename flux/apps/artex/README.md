@@ -16,7 +16,8 @@ its data in PostgreSQL. It is exposed at <https://artex.glem.men> through the
 
 ARTEX is pinned to `glemmen80` (192 GiB RAM, 1 TB system disk) because the
 image bundles Chromium, bbot and a scanner toolchain, and three concurrent
-workers can be memory-hungry.
+workers can be memory-hungry. The Deployment runs the panel only with
+`ARTEX_SANDBOX=off`; see [Sandbox](#sandbox).
 
 ## Database
 
@@ -44,18 +45,20 @@ keys.
 
 ## Image
 
-ARTEX does not publish a prebuilt image. Build the pinned upstream release
-(unmodified source) and push it to the registry used by the Deployment:
+ARTEX publishes prebuilt GHCR images since v0.7.1, but this repository keeps
+building its own pinned image from unmodified upstream source and pushing it to
+the registry used by the Deployment:
 
 ```sh
 docker login ghcr.io
 ./scripts/artex/build-image.sh
-# defaults: v0.6.0 -> ghcr.io/blalange/artex:v0.6.0
+# defaults: v0.7.2 -> ghcr.io/blalange/artex:v0.7.2
 ```
 
 The script clones the tag and builds the vendored
-`dockerfiles/artex/Dockerfile` against that checkout as the build context.
-The Dockerfile is the unmodified upstream file for v0.6.0; replace it from the
+`dockerfiles/artex/Dockerfile` against that checkout as the build context. It
+passes the tag as `ARTEX_VERSION` and the commit as `ARTEX_REVISION`. The
+Dockerfile is the unmodified upstream file for v0.7.2; replace it from the
 new tag when upgrading, together with the version in the script and the image
 tag in `artex.yaml`. The GHCR package is private, so the Deployment uses the
 hand-created `ghcr-pull` image pull Secret in the `artex` namespace:
@@ -71,10 +74,29 @@ kubectl -n artex create secret docker-registry ghcr-pull \
 Make the package public in the GitHub package settings and remove
 `imagePullSecrets` from `artex.yaml` if anonymous pulls are preferred.
 
-To upgrade, bump `ARTEX_VERSION` in the script and the image tag in
-`artex.yaml`, rebuild, and commit. ARTEX applies its embedded schema and
-pending migrations at startup; back up PostgreSQL, `/app/data` and
-`/app/keys` before upgrading.
+To upgrade, replace the vendored Dockerfile, bump `ARTEX_VERSION` in the script
+and the image tag in `artex.yaml`, rebuild, and commit. ARTEX applies its
+embedded schema and pending migrations at startup; back up PostgreSQL,
+`/app/data` and `/app/keys` before upgrading. v0.7.0 added numbered database
+migrations and made the sandbox required by default; v0.7.2 also tightens
+`transcripts/` and `noa/` to owner-only permissions at startup.
+
+## Sandbox
+
+Upstream v0.7.0 made the container sandbox the default
+(`ARTEX_SANDBOX=required`): agent commands run in per-task `artex-worker`
+containers created by `artex-runner`, each with a per-task
+`artex-egress-proxy` container and egress allowlist. Those components need
+separate images and, on Kubernetes, runner RBAC and admission policies; they
+are not deployed here.
+
+The Deployment explicitly sets `ARTEX_SANDBOX: "off"` to keep v0.6.0's
+single-container execution model. Agent processes still run as uid/gid 10001
+on the panel container, isolated from `/app/keys`, but not in a separate
+container or network namespace. In this mode ARTEX logs a prominent
+`SANDBOX IS OFF` startup warning and records `sandbox=off` in task event logs.
+Upstream ships the runner, worker and egress-proxy images since v0.7.1 and a
+Helm chart at `deploy/helm/artex` if the full sandbox is wanted later.
 
 ## Authentik
 
@@ -161,9 +183,13 @@ Authentik and the application also has its own JWT login; keep the
 `artex-admins` group small.
 
 The container runs as root so the server can drop each agent process to the
-unprivileged executor, and it keeps the default capability set for
-`NET_RAW` (raw nmap scans) and `SETUID`/`SETGID` (the executor drop). It does
-not mount a service-account token and has no Kubernetes API permissions.
+unprivileged executor (uid/gid 10001, `artex-exec`), and it keeps the default
+capability set for `NET_RAW` (raw nmap scans) and `SETUID`/`SETGID` (the
+executor drop). It does not mount a service-account token and has no
+Kubernetes API permissions. Because `ARTEX_SANDBOX=off` is set, agent commands
+run in the panel container rather than a separate worker container: the
+container-level isolation and startup isolation self-test still apply, but the
+`artex-worker`/`artex-egress-proxy` containment does not.
 
 ## Validation
 
@@ -171,5 +197,6 @@ not mount a service-account token and has no Kubernetes API permissions.
 kubectl -n artex get pods,pvc
 kubectl -n artex port-forward svc/artex 8787:8787
 curl -fsS http://127.0.0.1:8787/api/health
+curl -fsS http://127.0.0.1:8787/api/ready
 curl -sI https://artex.glem.men   # redirects to Authentik
 ```
