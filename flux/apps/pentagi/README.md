@@ -263,17 +263,27 @@ kubectl -n pentagi logs deployment/pentagi --tail=100
 kubectl -n pentagi exec deployment/pentagi-dind -- docker info --format '{{.ServerVersion}}'
 kubectl -n pentagi exec deployment/pentagi-dind -- docker ps
 
-# PentAGI -> DinD TLS handshake with the mounted client certificate
-kubectl -n pentagi exec deployment/pentagi -- wget -qO- \
-  --ca-certificate=/opt/pentagi/docker/ssl/ca.pem \
-  --certificate=/opt/pentagi/docker/ssl/cert.pem \
-  --private-key=/opt/pentagi/docker/ssl/key.pem \
-  https://pentagi-dind.pentagi.svc.cluster.local:2376/version
+# PentAGI -> DinD TLS handshake with the mounted client certificate. The
+# PentAGI image ships BusyBox wget (no TLS client options), so query the
+# Docker Engine API with openssl instead.
+kubectl -n pentagi exec deployment/pentagi -- sh -c '
+  printf "GET /version HTTP/1.0\r\nHost: pentagi-dind.pentagi.svc.cluster.local\r\n\r\n" |
+  openssl s_client -quiet -connect pentagi-dind.pentagi.svc.cluster.local:2376 \
+    -servername pentagi-dind.pentagi.svc.cluster.local \
+    -CAfile /opt/pentagi/docker/ssl/ca.pem \
+    -cert /opt/pentagi/docker/ssl/cert.pem \
+    -key /opt/pentagi/docker/ssl/key.pem \
+    -verify_return_error 2>/dev/null | head -20'
 
 # Scraper health (wrapper, browserless, converter and session manager)
 kubectl -n pentagi exec deployment/pentagi-scraper -- /usr/local/bin/healthcheck.sh
-kubectl -n pentagi exec deployment/pentagi -- sh -c \
-  'wget -qO- --no-check-certificate --user="$SCRAPER_USERNAME" --password="$SCRAPER_PASSWORD" "https://pentagi-scraper.pentagi.svc.cluster.local:443/markdown?url=https://example.com" | head -c 400'
+
+# Scraper markdown and screenshot endpoints (self-signed TLS, Basic Auth)
+kubectl -n pentagi exec deployment/pentagi-scraper -- bash -c \
+  'curl -k -sS -u "$USERNAME:$PASSWORD" "https://127.0.0.1:443/markdown?url=https://example.com" | head -c 400'
+kubectl -n pentagi exec deployment/pentagi-scraper -- bash -c \
+  'curl -k -sS -u "$USERNAME:$PASSWORD" -o /tmp/screenshot.png "https://127.0.0.1:443/screenshot?url=https://example.com" &&
+   stat -c "%s bytes" /tmp/screenshot.png && head -c 8 /tmp/screenshot.png | od -An -tx1'
 
 # PostgreSQL migrations and required extensions
 kubectl -n pentagi exec pentagi-postgres-0 -- psql -U pentagi -d pentagi -c '\dx'
