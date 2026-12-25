@@ -312,7 +312,8 @@ are enabled from environment variables at startup. Without it PentAGI starts
 but no provider type is enabled. The hand-created Secrets are `pentagi-db`
 (PostgreSQL password), `pentagi-auth` (cookie/JWT signing salt),
 `pentagi-scraper` (Basic Auth), `pentagi-dind-tls` (CA, server and client
-certificates) and optional `pentagi-llm`. See
+certificates), `pentagi-admin` (local admin credentials after the mandatory
+first-login password change) and optional `pentagi-llm`. See
 [`apps/pentagi/README.md`](../apps/pentagi/README.md) for certificate
 generation, rotation, provider variables and validation commands.
 
@@ -739,8 +740,9 @@ is managed by external-dns.
   (the old `ghcr-pull` Secret in `artex` is unused and can be removed);
   created for PentAGI: `pentagi-db` (PostgreSQL password), `pentagi-auth`
   (cookie/JWT signing salt), `pentagi-scraper` (Basic Auth),
-  `pentagi-dind-tls` (Docker daemon/client TLS) and optional `pentagi-llm`
-  (LLM/embedding provider keys) in `pentagi`.
+  `pentagi-dind-tls` (Docker daemon/client TLS), `pentagi-admin` (local
+  admin credentials after the first-login password change) and optional
+  `pentagi-llm` (LLM/embedding provider keys) in `pentagi`.
 - The Rancher import installed `cattle-system` (kept) and
   `cattle-fleet-system` (Fleet removed on 2026-10-15 — Flux does the GitOps).
 - Future services can share `.99` on other ports with MetalLB (`autoAssign` is

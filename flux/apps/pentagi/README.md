@@ -248,6 +248,17 @@ local administrator `admin@pentagi.com` with password `admin` and requires a
 password change on first login; change it immediately. There is no Authentik
 outpost in front of PentAGI.
 
+Store the changed administrator password in the hand-created `pentagi-admin`
+Secret (`username` and `password` keys) so it is not lost; on the existing
+cluster this Secret was created after the password change:
+
+```sh
+kubectl -n pentagi create secret generic pentagi-admin \
+  --from-literal=username=admin@pentagi.com \
+  --from-literal=password='<new admin password>' \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
+
 Configure providers in the UI once the corresponding keys from `pentagi-llm`
 are loaded. Without the Secret, the UI renders but cannot run flows because no
 LLM provider type is enabled.
