@@ -1,0 +1,76 @@
+# Values for the vendored official ARTEX chart (chart/, chart version 0.1.0).
+# Image repositories keep the chart defaults: ghcr.io/baarai/artex,
+# artex-runner, artex-worker and artex-egress-proxy at v0.7.2. The worker and
+# egress-proxy images must be anonymously pullable: the chart admission
+# policies forbid imagePullSecrets on task pods.
+images:
+  tag: v0.7.2
+  pullPolicy: IfNotPresent
+
+# Created by hand (see README.md): POSTGRES_PASSWORD (same value as artex-db's
+# password key) and ARTEX_RUNNER_TOKEN.
+existingSecret: artex-secrets
+
+panel:
+  env:
+    # Requests reach the panel from the Authentik outpost pod. Trust the Calico
+    # pod CIDR so the login rate limit uses X-Forwarded-For instead of treating
+    # every user as the outpost.
+    ARTEX_TRUSTED_PROXIES: 10.42.0.0/16
+  # The image includes Chromium, bbot and a scanner toolchain; keep the panel
+  # and runner (and therefore RWO sandbox task pods) on glemmen80.
+  nodeSelector:
+    kubernetes.io/hostname: glemmen80
+
+runner:
+  nodeSelector:
+    kubernetes.io/hostname: glemmen80
+
+persistence:
+  # Existing pre-chart volumes; the chart must not create or replace them.
+  data:
+    existingClaim: artex-data-ceph
+  keys:
+    existingClaim: artex-keys-ceph
+  # New volume holding tasks/ and egress-audit/, copied from artex-data-ceph
+  # before the chart rollout (see README.md).
+  sandbox:
+    existingClaim: artex-sandbox-ceph
+    accessMode: ReadWriteOnce
+
+# Keep the existing PostgreSQL StatefulSet/Service/artex-postgres-ceph claim.
+# The chart reads POSTGRES_PASSWORD from existingSecret for the panel.
+postgres:
+  enabled: false
+  user: artex
+  database: artex
+  external:
+    host: artex-postgres.artex.svc.cluster.local
+    port: 5432
+    sslMode: disable
+
+networkPolicy:
+  enabled: true
+  # The panel reaches the pre-chart PostgreSQL pods (not chart-managed).
+  panelEgressTo:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: artex-postgres
+          app.kubernetes.io/instance: artex
+  # Runner egress to the Kubernetes API server: the kubernetes Service IP,
+  # the Talos API VIP and every control-plane endpoint. At most 8 entries.
+  apiServerCIDRs:
+    - 10.43.0.1/32
+    - 192.168.6.98/32
+    - 192.168.6.130/32
+    - 192.168.6.150/32
+    - 192.168.6.160/32
+    - 192.168.6.170/32
+    - 192.168.6.180/32
+
+sandbox:
+  # The pod, service and node CIDRs task scopes may never open.
+  clusterCIDRs:
+    - 10.42.0.0/16
+    - 10.43.0.0/16
+    - 192.168.6.0/24

@@ -64,7 +64,16 @@ For a long copy, use `--detach`; the job continues in the cluster:
 ```
 
 The source and destination PVCs must not be mounted by other pods. Copying a
-subdirectory is possible with `--source-path` and `--dest-path`.
+subdirectory is possible with `--source-path` and `--dest-path`; for example,
+to copy only `/tasks` from an old claim into `/tasks` on a new claim (ARTEX's
+sandbox-volume migration):
+
+```sh
+./scripts/bin/pv-migrate \
+  --source-namespace artex --source artex-data-ceph --source-path /tasks \
+  --dest-namespace artex --dest artex-sandbox-ceph --dest-path / \
+  --no-compress --strategies mount --id artex-tasks-migrate
+```
 
 Keep the old claim until the workload has started successfully on the new one.
 The Ceph StorageClasses use `reclaimPolicy: Retain`, so deleting the old PVC and

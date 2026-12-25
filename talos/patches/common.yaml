@@ -46,6 +46,15 @@ nameservers:
     - address: 192.168.6.1
     - address: 1.1.1.1
 ---
+# Bound PIDs per pod: the Kubernetes pod API has no PID limit. The ARTEX
+# sandbox chart requires a kubelet limit so a fork bomb in a task pod cannot
+# exhaust the node. 512 matches upstream's local sandbox worker pids limit.
+# Kubelet changes take effect after the node is updated and rebooted.
+apiVersion: v1alpha1
+kind: KubeletConfig
+config:
+    podPidsLimit: 512
+---
 # btrfs kernel module, kept for future user volumes.
 apiVersion: v1alpha1
 kind: KernelModuleConfig

@@ -383,6 +383,13 @@ Patches are applied live (network/VIP changes are immediate, kubelet changes
 need a reboot). `talosctl` can be used directly with
 `TALOSCONFIG=talos/generated/talosconfig`.
 
+The common patch sets kubelet `config.podPidsLimit: 512` (the ARTEX sandbox
+chart requires a PID limit because the pod API has none). After pulling a
+change to that patch, run `./scripts/talos/gen-config.py`, then
+`./scripts/talos/manage.py update <node>` (or `--workers-first` for the whole
+cluster); the node reboots because kubelet changes require a reboot. Do not
+paste the `--dry-run` diff anywhere: it contains machine secrets.
+
 ### Debug pods
 
 `debug` creates a temporary privileged pod that runs `sleep infinity`, waits

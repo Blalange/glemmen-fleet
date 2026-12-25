@@ -262,20 +262,28 @@ autonomous penetration-testing platform, at <https://artex.glem.men>. The Go
 binary embeds the Next.js UI and serves the API and SSE stream on port 8787;
 the internal traffic-recording proxy on 8788 is not exposed. A dedicated
 Authentik proxy outpost (`glemmen-artex`) authenticates every request against
-the `ARTEX` provider and proxies it to `artex.artex.svc.cluster.local:8787`.
+the `ARTEX` provider and proxies it to `artex.artex.svc.cluster.local:8787`
+(the compatibility Service selecting the panel pods).
 
-ARTEX uses a dedicated PostgreSQL 18.6 instance in the `artex` namespace
-(`artex-postgres`, 8 GiB `nvme-rbd`), not the shared YugabyteDB cluster: its
-schema needs GiST indexes on `inet`/`cidr`, a GIN index on `JSONB[]`, and a
-`UNIQUE` constraint on a `CIDR`, which YSQL does not implement. The app keeps
-its 20 GiB traffic/task volume and 1 GiB JWT/secret-key volume on `nvme-rbd`
-and is pinned to `glemmen80` for memory and disk headroom. No LLM keys are
-stored in Git or the Deployment; configure providers in **System -> LLM** in
-the UI, where they are encrypted with `keys/secret.key`. Until then the engine
-stays idle. The Deployment sets `ARTEX_SANDBOX=off` because the v0.7 sandbox
-runner, worker and egress-proxy components are not deployed. See
-[`apps/artex/README.md`](../apps/artex/README.md) for the image build, sandbox
-mode, secrets, Authentik objects and first-run steps.
+ARTEX runs upstream's official Kubernetes Helm chart, vendored verbatim in
+`flux/apps/artex/chart/` and installed by a `HelmRelease` through a
+same-namespace `GitRepository`. The chart deploys the panel, `artex-runner`
+and the Kubernetes sandbox backend: every agent command runs in a per-task
+`artex-worker` pod with its own `artex-egress-proxy` pod, NetworkPolicies and
+cluster-scoped ValidatingAdmissionPolicies. It uses the dedicated PostgreSQL
+18.6 instance in the `artex` namespace (`artex-postgres`, 8 GiB `nvme-rbd`),
+not the shared YugabyteDB cluster: its schema needs GiST indexes on
+`inet`/`cidr`, a GIN index on `JSONB[]`, and a `UNIQUE` constraint on a `CIDR`,
+which YSQL does not implement. The app keeps its 20 GiB data volume
+(`artex-data-ceph`), 1 GiB JWT/secret-key volume (`artex-keys-ceph`) and new
+20 GiB sandbox volume (`artex-sandbox-ceph`) on `nvme-rbd`, pinned to
+`glemmen80` for memory and disk headroom. The chart needs a Secret named
+`artex-secrets` (`POSTGRES_PASSWORD` matching `artex-db` plus
+`ARTEX_RUNNER_TOKEN`); no LLM keys are stored in Git or the chart values;
+configure providers in **System -> LLM** in the UI, where they are encrypted
+with `keys/secret.key`. Until then the engine stays idle. See
+[`apps/artex/README.md`](../apps/artex/README.md) for the chart values, data
+migration, secrets, sandbox, Authentik objects and first-run steps.
 
 ## Bokami
 
@@ -690,11 +698,13 @@ is managed by external-dns.
   ntopng: `ntopng-admin` (web admin password and MD5) in `ntopng`; created for
   bitmagnet: `bitmagnet-db` (PostgreSQL password),
   `bitmagnet-authentik-outpost` (outpost token) and the optional
-  `bitmagnet-tmdb` (personal TMDB API key) in `bitmagnet`; created for
-  ARTEX: `artex-db` (PostgreSQL password and
-  DSN) and `artex-authentik-outpost` (outpost token) in `artex`; created for
-  the private ARTEX image: `ghcr-pull` (GitHub `read:packages` credential) in
-  `artex`).
+  `bitmagnet-tmdb` (personal TMDB API key) in `bitmagnet`; created for the
+  private `plus` images and chart: `ghcr-pull` (GitHub `read:packages`
+  credential) in `plus`; created for ARTEX: `artex-db` (PostgreSQL password
+  and legacy DSN), `artex-secrets` (the same PostgreSQL password as
+  `POSTGRES_PASSWORD` and `ARTEX_RUNNER_TOKEN` for the official chart, plus
+  optional LLM keys) and `artex-authentik-outpost` (outpost token) in `artex`
+  (the old `ghcr-pull` Secret in `artex` is unused and can be removed).
 - The Rancher import installed `cattle-system` (kept) and
   `cattle-fleet-system` (Fleet removed on 2026-10-15 — Flux does the GitOps).
 - Future services can share `.99` on other ports with MetalLB (`autoAssign` is

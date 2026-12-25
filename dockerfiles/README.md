@@ -5,7 +5,6 @@ instead of pulling from an upstream registry.
 
 | Path | Upstream source | Build context | Builder |
 |---|---|---|---|
-| `artex/Dockerfile` | [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX) tag `v0.7.2` | an ARTEX checkout at the same tag | `scripts/artex/build-image.sh` |
 | `raidian/Dockerfile` | Debian 12 + pinned Broadcom/Dell/hwraid packages | `dockerfiles/raidian` | `scripts/raidian/build-image.sh` |
 
 Rules:
@@ -16,30 +15,6 @@ Rules:
   a source checkout, not this repository root.
 - Do not put secrets, registry credentials or generated artifacts here.
 - Record the upstream tag/commit and the builder so the image can be rebuilt.
-
-## ARTEX
-
-`artex/Dockerfile` is the upstream ARTEX Dockerfile copied verbatim from
-`v0.7.2`. It builds the Go binary with the embedded Next.js UI and installs
-the scanner toolchain (nmap, nuclei with baked templates, httpx, subfinder,
-katana, ffuf, dalfox, sqlmap, password crackers, bbot, Playwright and
-Chromium). `scripts/artex/build-image.sh` clones the matching ARTEX tag and
-passes that checkout as the build context, with this file selected via
-`--file`; it also passes the checked-out commit as `ARTEX_REVISION`.
-
-Upstream v0.7.0+ defaults `ARTEX_SANDBOX` to `required`, which expects the
-separate `artex-runner`, `artex-worker` and `artex-egress-proxy` images. This
-repository builds only the panel image and the Kubernetes Deployment sets
-`ARTEX_SANDBOX=off`; see [`../flux/apps/artex/README.md`](../flux/apps/artex/README.md).
-
-When upgrading ARTEX:
-
-1. Replace `artex/Dockerfile` with the Dockerfile from the new upstream tag.
-2. Update `ARTEX_VERSION` in `scripts/artex/build-image.sh` and the image tag
-   in `flux/apps/artex/artex.yaml`.
-3. Check the upstream release notes for breaking changes (new required images
-   or environment variables), rebuild and push, then commit the changes for
-   Flux.
 
 ## RAIDian
 

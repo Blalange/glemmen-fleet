@@ -1,12 +1,13 @@
 # PostgreSQL for ARTEX. ARTEX requires PostgreSQL; its schema uses GiST
 # indexes on inet/cidr columns and a GIN index on JSONB[], which YugabyteDB
 # YSQL does not implement. The database is internal-only: only the ARTEX
-# Deployment connects to it through the headless Service.
+# panel connects to it through the headless Service.
 #
 # The official postgres image only creates the database/user and sets the
-# password while the data directory is empty. Changing the `artex-db` Secret
-# later does not change the password inside the database; rotate it with SQL
-# as well.
+# password while the data directory is empty. The chart panel reads the same
+# password from `artex-secrets` key `POSTGRES_PASSWORD`; keep it equal to the
+# `artex-db` key `password` here. Changing either Secret later does not change
+# the password inside the database; rotate it with SQL as well.
 apiVersion: v1
 kind: Service
 metadata:

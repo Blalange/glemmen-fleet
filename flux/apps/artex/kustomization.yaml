@@ -1,17 +1,29 @@
 # ARTEX (autonomous penetration testing) and its dedicated PostgreSQL.
 #
-# Secrets are created by hand and never committed:
+# ARTEX runs from the vendored official Kubernetes chart in chart/ through the
+# HelmRelease in release.yaml. The chart needs a Secret with
+# POSTGRES_PASSWORD and ARTEX_RUNNER_TOKEN; the database StatefulSet still uses
+# the pre-chart password key. Secrets are created by hand and never committed:
 #
-#   artex-db                  PostgreSQL password + ARTEX DSN (keys `password`, `dsn`)
+#   artex-db                  PostgreSQL password (key `password`; legacy key `dsn`)
+#   artex-secrets             POSTGRES_PASSWORD (same as artex-db `password`)
+#                             and ARTEX_RUNNER_TOKEN for the chart
 #   artex-authentik-outpost   token of the `glemmen-artex` Authentik outpost (key `token`)
 #
-# See README.md for the secret commands, the Authentik objects and first-run
-# steps.
+# See README.md for the secret commands, the data migration, the Authentik
+# objects and first-run steps.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: artex
 resources:
   - postgres.yaml
   - artex.yaml
+  - release.yaml
   - authentik-outpost.yaml
   - ingress.yaml
+configMapGenerator:
+  - name: artex-values
+    files:
+      - values.yaml
+generatorOptions:
+  disableNameSuffixHash: true

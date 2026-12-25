@@ -1,0 +1,43 @@
+# Official ARTEX Kubernetes chart, vendored verbatim from BaaRai/ARTEX v0.7.2
+# (`deploy/helm/artex`). The chart is sourced from this repository with a
+# GitRepository in the artex namespace so the HelmRelease uses the pinned,
+# reviewed chart rather than a rolling upstream branch.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: artex-chart
+spec:
+  interval: 5m
+  url: https://github.com/Blalange/glemmen-fleet.git
+  ref:
+    branch: main
+  timeout: 60s
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: artex
+spec:
+  interval: 1h
+  # The panel image is large; the first pull can exceed the default 5m.
+  timeout: 15m
+  chart:
+    spec:
+      chart: ./flux/apps/artex/chart
+      # Rebuild the packaged chart on every Git revision. The chart version
+      # stays 0.1.0 across upstream changes unless Chart.yaml changes too.
+      reconcileStrategy: Revision
+      sourceRef:
+        kind: GitRepository
+        name: artex-chart
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+      remediateLastFailure: true
+  valuesFrom:
+    - kind: ConfigMap
+      name: artex-values
+      valuesKey: values.yaml

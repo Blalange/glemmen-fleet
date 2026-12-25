@@ -8,8 +8,9 @@ metadata:
 spec:
   interval: 1h
   retryInterval: 2m
-  # The first pull of the ARTEX image can take a while; it contains the Go
-  # binary, Chromium, bbot and the scanner toolchain.
+  # The first pull of the ARTEX panel/runner/worker/proxy images can take a
+  # while; the panel image contains the Go binary, Chromium, bbot and the
+  # scanner toolchain.
   timeout: 30m
   path: ./flux/apps/artex
   prune: true
