@@ -186,9 +186,9 @@ to the sandbox claim.
    ```
 
    The copy was verified with a checksum dry-run (`rsync -a -n -i -c
-   --delete`) and matching file counts/sizes. The original `tasks/` tree stays
-   on `artex-data-ceph` as a rollback copy; it is hidden by the chart's mount
-   while the chart is running.
+   --delete`) and matching file counts/sizes. The original `tasks/` tree was
+   kept on `artex-data-ceph` as a rollback copy during migration and then
+   removed after the chart rollout was validated (see below).
 3. The panel's first start re-runs the executor permission migration for the
    copied task trees. The cache in `/app/data/.exec-permissions-v1` records the
    filesystem device and inode with each signature, so the new sandbox volume
@@ -197,20 +197,34 @@ to the sandbox claim.
    fresh `ARTEX_RUNNER_TOKEN`. No PostgreSQL data or keys changed owner or
    location.
 
-After the chart rollout and a sandbox smoke test are validated, the old
-`tasks/` copy can be deleted from `artex-data-ceph` with a helper pod to
-reclaim roughly 9 GiB on the data volume; keep it until rollback is no longer
-needed.
+After the chart rollout was validated, the old `tasks/` copy was deleted from
+`artex-data-ceph` with a temporary helper pod, freeing about 9.3 GiB; the
+remaining data (`traffic/`, `transcripts/`, `sessions/`, caches and
+`lost+found/`) stays on the data volume. The original `tasks/` tree is no
+longer available for an in-place rollback; see Rollback.
 
 ### Rollback
 
 Suspend the `artex` Flux Kustomization, delete task pods/services/networkpolicies
 with label `artex.managed_by=artex-runner`, then revert to the previous commit.
 Removing the HelmRelease makes Helm uninstall the chart-managed resources,
-including the cluster-scoped admission policies. The pre-chart Deployment used
-`artex-data-ceph` and `artex-keys-ceph` exactly as preserved, so its original
-`tasks/` directory is still there; `artex-secrets` and `artex-sandbox-ceph` can
-be removed once rollback is complete.
+including the cluster-scoped admission policies.
+
+The pre-chart Deployment expects `tasks/` at `/app/data/tasks` on
+`artex-data-ceph`, but the current tasks live on `artex-sandbox-ceph`. Before
+starting the old Deployment, copy `tasks/` from `artex-sandbox-ceph` back to
+`artex-data-ceph` with `pv-migrate` (with neither claim mounted by a pod):
+
+```sh
+./scripts/bin/pv-migrate \
+  --source-namespace artex --source artex-sandbox-ceph --source-path /tasks \
+  --dest-namespace artex --dest artex-data-ceph --dest-path / \
+  --no-compress --strategies mount --id artex-tasks-rollback
+```
+
+`artex-keys-ceph` and PostgreSQL are unchanged. `artex-secrets` can be removed
+once rollback is complete; remove `artex-sandbox-ceph` only after its tasks are
+no longer needed.
 
 ## Authentik
 
@@ -283,7 +297,7 @@ key makes the stored provider credentials unreadable.
 |---|---|
 | `artex-postgres-ceph` (8 GiB) | PostgreSQL data |
 | `artex-keys-ceph` (1 GiB) | `jwt.key` and `secret.key` |
-| `artex-data-ceph` (20 GiB) | Traffic index, transcripts, sessions, reports, permission-migration cache, and the hidden pre-chart `tasks/` rollback copy |
+| `artex-data-ceph` (20 GiB) | Traffic index, transcripts, sessions, reports and permission-migration cache |
 | `artex-sandbox-ceph` (20 GiB) | Sandbox `tasks/` workspaces and `egress-audit/` logs |
 
 There is no off-cluster backup for any of these volumes. The keys and database

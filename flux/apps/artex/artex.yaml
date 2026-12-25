@@ -51,10 +51,9 @@ spec:
 ---
 # Sandbox workspaces (`tasks/`) and egress audit logs (`egress-audit/`) are
 # mounted by the panel, runner and task pods at /app/data/tasks and
-# /app/data/egress-audit. The old pre-chart `artex-data-ceph` keeps the other
-# data (traffic, transcripts, sessions) and still holds the original tasks/
-# directory as a rollback copy. ReadWriteOnce: the panel, runner and task pods
-# all run on glemmen80.
+# /app/data/egress-audit. The pre-chart `artex-data-ceph` keeps the other data
+# (traffic, transcripts, sessions). ReadWriteOnce: the panel, runner and task
+# pods all run on glemmen80.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
