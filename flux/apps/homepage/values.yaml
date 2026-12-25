@@ -246,6 +246,10 @@ config:
             icon: pterodactyl.png
             href: https://panel.glem.men
             description: Spillpanel og serveradministrasjon
+        - PentAGI:
+            icon: terminal.png
+            href: https://pentagi.glem.men
+            description: Autonom penetrasjonstesting
         - Grafana:
             icon: grafana.png
             href: https://grafana.glem.men

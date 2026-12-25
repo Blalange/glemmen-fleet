@@ -1,0 +1,137 @@
+# Dedicated PostgreSQL for PentAGI. The shared YugabyteDB cluster is not used:
+# PentAGI runs its goose migrations against PostgreSQL and requires the
+# pgvector and pg_trgm extensions. vxcontrol/pgvector is PostgreSQL 16.3 with
+# both extensions preinstalled; the default PostgreSQL superuser created from
+# POSTGRES_USER can run `CREATE EXTENSION IF NOT EXISTS`.
+#
+# The database is internal-only: only the PentAGI Deployment reaches it through
+# the headless Service. The password lives in the hand-created `pentagi-db`
+# Secret (key `password`). The image's PGDATA is /var/lib/postgresql/data, so
+# the claim mounts directly there.
+#
+# The official entrypoint only creates the role/password while the data
+# directory is empty. Changing `pentagi-db` later does not update the password
+# inside PostgreSQL; rotate it with SQL as well (see README.md).
+apiVersion: v1
+kind: Service
+metadata:
+  name: pentagi-postgres
+  labels:
+    app.kubernetes.io/name: pentagi-postgres
+    app.kubernetes.io/instance: pentagi
+    app.kubernetes.io/part-of: pentagi
+    app.kubernetes.io/component: database
+spec:
+  # Headless: the single pod's DNS name backs the Service name, which is all a
+  # single-writer database needs.
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: pentagi-postgres
+    app.kubernetes.io/instance: pentagi
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pentagi-postgres-ceph
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+  labels:
+    app.kubernetes.io/name: pentagi-postgres
+    app.kubernetes.io/instance: pentagi
+    app.kubernetes.io/part-of: pentagi
+    app.kubernetes.io/component: database
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: nvme-rbd
+  resources:
+    requests:
+      storage: 50Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: pentagi-postgres
+  labels:
+    app.kubernetes.io/name: pentagi-postgres
+    app.kubernetes.io/instance: pentagi
+    app.kubernetes.io/part-of: pentagi
+    app.kubernetes.io/component: database
+spec:
+  serviceName: pentagi-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pentagi-postgres
+      app.kubernetes.io/instance: pentagi
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pentagi-postgres
+        app.kubernetes.io/instance: pentagi
+        app.kubernetes.io/part-of: pentagi
+        app.kubernetes.io/component: database
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: docker.io/vxcontrol/pgvector:latest@sha256:09afd689127bdb42319a133b2ef7cd4318b7ebda58412644975d6eacd2367fb0
+          imagePullPolicy: IfNotPresent
+          # The image entrypoint starts as root to own the volume and then
+          # drops to the postgres user. Dropping all capabilities or running
+          # non-root here would break the official entrypoint.
+          securityContext:
+            allowPrivilegeEscalation: false
+          env:
+            - name: POSTGRES_DB
+              value: pentagi
+            - name: POSTGRES_USER
+              value: pentagi
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pentagi-db
+                  key: password
+          ports:
+            - name: postgres
+              containerPort: 5432
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          startupProbe:
+            exec:
+              command: ["pg_isready", "-U", "pentagi", "-d", "pentagi"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "pentagi", "-d", "pentagi"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "pentagi", "-d", "pentagi"]
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pentagi-postgres-ceph

@@ -1,0 +1,27 @@
+# PentAGI autonomous penetration-testing platform at https://pentagi.glem.men.
+#
+# PentAGI uses a dedicated PostgreSQL/pgvector database, a Chromium-based web
+# scraper and a privileged Docker-in-Docker daemon that creates the per-flow
+# agent workers. The `pentagi` namespace is marked privileged because of the
+# DinD pod; the PentAGI, scraper and PostgreSQL pods still run hardened.
+#
+# All secrets are created by hand in the `pentagi` namespace and never
+# committed. See README.md for the certificate and credential commands:
+#
+#   pentagi-db        PostgreSQL password (key `password`)
+#   pentagi-auth      cookie/JWT signing salt (key `cookie-signing-salt`)
+#   pentagi-scraper   browser scraper Basic Auth (keys `username`, `password`)
+#   pentagi-dind-tls  Docker daemon/client TLS material (keys `ca.pem`,
+#                     `server-cert.pem`, `server-key.pem`, `client-cert.pem`,
+#                     `client-key.pem`)
+#   pentagi-llm       optional provider/embedding credentials, loaded with
+#                     envFrom; without it PentAGI starts with no providers
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: pentagi
+resources:
+  - postgres.yaml
+  - dind.yaml
+  - scraper.yaml
+  - pentagi.yaml
+  - ingress.yaml

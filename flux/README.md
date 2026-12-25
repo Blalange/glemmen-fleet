@@ -30,7 +30,7 @@ flux/
 ├── ingress/                    Traefik HelmRelease + values
 ├── monitoring/                 kube-prometheus-stack, Thanos, smartctl-exporter, idrac-exporter, network-mesh, unpoller
 ├── logging/                    Loki (single replica) and the Alloy log collector
-└── apps/                       Kustomization objects, Homepage, NetBox + inventory sync, bitmagnet, ntopng, media stack, SFTPGo, Minecraft servers (Radar), Monero mining (XMRig/P2Pool/monerod), Windows Server VM
+└── apps/                       Kustomization objects, Homepage, NetBox + inventory sync, bitmagnet, PentAGI, ntopng, media stack, SFTPGo, Minecraft servers (Radar), Monero mining (XMRig/P2Pool/monerod), Windows Server VM
 ```
 
 The application manifests themselves stay in the repository root (`colibri/`,
@@ -284,6 +284,37 @@ configure providers in **System -> LLM** in the UI, where they are encrypted
 with `keys/secret.key`. Until then the engine stays idle. See
 [`apps/artex/README.md`](../apps/artex/README.md) for the chart values, data
 migration, secrets, sandbox, Authentik objects and first-run steps.
+
+## PentAGI
+
+`apps/pentagi` runs [PentAGI](https://github.com/vxcontrol/pentagi) v2.3.0-ce,
+an autonomous penetration-testing platform, at <https://pentagi.glem.men>.
+Unlike ARTEX, it uses its built-in local login (no Authentik proxy outpost):
+the first migration seeds `admin@pentagi.com` / `admin`, which must be changed
+after the first login. PentAGI has its own PostgreSQL 16.3/pgvector database
+(`pentagi-postgres`, 50 GiB `nvme-rbd`) because its goose migrations need the
+`vector` and `pg_trgm` extensions; the shared YugabyteDB cluster is not used.
+A Chromium scraper (`pentagi-scraper`) serves markdown/HTML/screenshots over
+TLS with Basic Auth, and a privileged Docker-in-Docker pod (`pentagi-dind`,
+100 GiB `nvme-rbd`) creates the per-flow agent worker containers over TLS on
+2376. PentAGI keeps its data on a 20 GiB `nvme-rbd` volume.
+
+The architecture is the single-DinD direct mode: `DOCKER_INSIDE=false` gives
+workers no nested Docker access and `DOCKER_WORK_DIR=""` puts their `/work`
+directories on per-worker Docker volumes inside `pentagi-dind`. Only the
+`pentagi` namespace is Pod Security `privileged`, for that daemon; PentAGI and
+the scraper run read-only and non-root. Worker OOB/reverse ports (28000+) are
+not exposed outside the DinD pod. LLM/embedding keys are not in Git or the UI
+database: the optional `pentagi-llm` Secret is loaded with `envFrom`, and
+adding or changing it requires
+`kubectl -n pentagi rollout restart deployment/pentagi` because provider types
+are enabled from environment variables at startup. Without it PentAGI starts
+but no provider type is enabled. The hand-created Secrets are `pentagi-db`
+(PostgreSQL password), `pentagi-auth` (cookie/JWT signing salt),
+`pentagi-scraper` (Basic Auth), `pentagi-dind-tls` (CA, server and client
+certificates) and optional `pentagi-llm`. See
+[`apps/pentagi/README.md`](../apps/pentagi/README.md) for certificate
+generation, rotation, provider variables and validation commands.
 
 ## Bokami
 
@@ -646,6 +677,7 @@ role passwords are in `yugabyte-auth` (`yugabyte` namespace) and `grafana-db`
 - `infrastructure` + `rook-ceph` + `metallb-pool` -> `sftpgo` (SFTPGo WebDAV/SFTP on CephFS)
 - `infrastructure` + `rook-ceph` -> `artex` (ARTEX and its dedicated PostgreSQL)
 - `infrastructure` + `rook-ceph` -> `bitmagnet` (Bitmagnet DHT indexer and its dedicated PostgreSQL)
+- `infrastructure` + `rook-ceph` -> `pentagi` (PentAGI, its dedicated PostgreSQL, scraper and DinD daemon)
 - `infrastructure` + `rook-ceph` -> `bokami` (Bokami book reader)
 - `infrastructure` + `rook-ceph` -> `mining` (XMRig, P2Pool and pruned monerod)
 - `cert-manager-issuers` -> `cert-manager-certificates` -> `ingress` (Traefik)
@@ -704,7 +736,11 @@ is managed by external-dns.
   and legacy DSN), `artex-secrets` (the same PostgreSQL password as
   `POSTGRES_PASSWORD` and `ARTEX_RUNNER_TOKEN` for the official chart, plus
   optional LLM keys) and `artex-authentik-outpost` (outpost token) in `artex`
-  (the old `ghcr-pull` Secret in `artex` is unused and can be removed).
+  (the old `ghcr-pull` Secret in `artex` is unused and can be removed);
+  created for PentAGI: `pentagi-db` (PostgreSQL password), `pentagi-auth`
+  (cookie/JWT signing salt), `pentagi-scraper` (Basic Auth),
+  `pentagi-dind-tls` (Docker daemon/client TLS) and optional `pentagi-llm`
+  (LLM/embedding provider keys) in `pentagi`.
 - The Rancher import installed `cattle-system` (kept) and
   `cattle-fleet-system` (Fleet removed on 2026-10-15 — Flux does the GitOps).
 - Future services can share `.99` on other ports with MetalLB (`autoAssign` is

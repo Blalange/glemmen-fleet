@@ -1,0 +1,234 @@
+# PentAGI server (vxcontrol/pentagi:2.3.0-ce) at https://pentagi.glem.men.
+#
+# PentAGI serves plain HTTP on 8080 inside the cluster; Traefik terminates TLS
+# with the wildcard certificate and sets X-Forwarded-Proto, so PentAGI issues
+# Secure session cookies and redirects/links use PUBLIC_URL. Authentication is
+# PentAGI's built-in login (no Authentik): the first migration seeds
+# admin@pentagi.com / admin, which must be changed immediately after login.
+#
+# The container runs as pentagi (100:101), non-root with a read-only root
+# filesystem. /opt/pentagi/data is the 20 GiB nvme-rbd claim (installation id,
+# flow data, uploads, screenshots); /tmp is an ephemeral emptyDir and the
+# Docker TLS client files are a read-only Secret projection.
+#
+# Provider credentials are intentionally absent initially. The optional
+# `pentagi-llm` Secret is loaded via envFrom when present; upstream v2.3 only
+# enables a provider type when its API key/credentials arrive as environment
+# variables at startup. UI settings manage profiles/models for enabled
+# providers, so after changing `pentagi-llm` restart the Deployment.
+# Without keys PentAGI starts normally, but no LLM provider/embedder is
+# available until the Secret is added.
+#
+# The DATABASE_URL and SCRAPER_PRIVATE_URL values use Kubernetes dependent env
+# expansion ($(VAR)) so the passwords stay only in Secrets. Keep the database
+# and scraper passwords URL-safe (hex/alphanumeric) because they are inserted
+# into URLs without percent-encoding.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pentagi
+  labels:
+    app.kubernetes.io/name: pentagi
+    app.kubernetes.io/instance: pentagi
+    app.kubernetes.io/part-of: pentagi
+    app.kubernetes.io/component: server
+spec:
+  selector:
+    app.kubernetes.io/name: pentagi
+    app.kubernetes.io/instance: pentagi
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pentagi-data-ceph
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+  labels:
+    app.kubernetes.io/name: pentagi
+    app.kubernetes.io/instance: pentagi
+    app.kubernetes.io/part-of: pentagi
+    app.kubernetes.io/component: server
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: nvme-rbd
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pentagi
+  labels:
+    app.kubernetes.io/name: pentagi
+    app.kubernetes.io/instance: pentagi
+    app.kubernetes.io/part-of: pentagi
+    app.kubernetes.io/component: server
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  # The data volume is ReadWriteOnce and PentAGI is a single-instance service;
+  # Recreate prevents two pods mounting the data claim during a rollout.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pentagi
+      app.kubernetes.io/instance: pentagi
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pentagi
+        app.kubernetes.io/instance: pentagi
+        app.kubernetes.io/part-of: pentagi
+        app.kubernetes.io/component: server
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        fsGroup: 101
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pentagi
+          image: docker.io/vxcontrol/pentagi:2.3.0-ce@sha256:03ff1a782a9b87a90375d898789934687cc9256edf3e87e7748eaaa6b1f49d27
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: HOME
+              value: /tmp
+            - name: DATA_DIR
+              value: /opt/pentagi/data
+            - name: SERVER_USE_SSL
+              value: "false"
+            - name: SERVER_PORT
+              value: "8080"
+            - name: SERVER_HOST
+              value: 0.0.0.0
+            - name: PUBLIC_URL
+              value: https://pentagi.glem.men
+            - name: CORS_ORIGINS
+              value: https://pentagi.glem.men
+            - name: TRUSTED_PROXIES
+              value: 10.42.0.0/16,10.43.0.0/16
+            - name: COOKIE_SIGNING_SALT
+              valueFrom:
+                secretKeyRef:
+                  name: pentagi-auth
+                  key: cookie-signing-salt
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pentagi-db
+                  key: password
+            - name: DATABASE_URL
+              value: postgres://pentagi:$(DB_PASSWORD)@pentagi-postgres.pentagi.svc.cluster.local:5432/pentagi?sslmode=disable
+            - name: SCRAPER_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: pentagi-scraper
+                  key: username
+            - name: SCRAPER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pentagi-scraper
+                  key: password
+            - name: SCRAPER_PRIVATE_URL
+              value: https://$(SCRAPER_USERNAME):$(SCRAPER_PASSWORD)@pentagi-scraper.pentagi.svc.cluster.local:443/
+            # Single DinD direct mode: TLS to the privileged daemon, no nested
+            # Docker access for workers, no host bind mount lookup (workers use
+            # per-worker Docker named volumes on the DinD data PVC).
+            - name: DOCKER_HOST
+              value: tcp://pentagi-dind.pentagi.svc.cluster.local:2376
+            - name: DOCKER_TLS_VERIFY
+              value: "1"
+            - name: DOCKER_CERT_PATH
+              value: /opt/pentagi/docker/ssl
+            - name: DOCKER_INSIDE
+              value: "false"
+            - name: DOCKER_NET_ADMIN
+              value: "false"
+            - name: DOCKER_WORK_DIR
+              value: ""
+            - name: DOCKER_PORTS_BASE
+              value: "28000"
+            - name: DOCKER_PUBLIC_IP
+              value: 0.0.0.0
+          # Optional provider/embedding credentials. Create this Secret only
+          # when needed; envFrom is loaded once at container start.
+          envFrom:
+            - secretRef:
+                name: pentagi-llm
+                optional: true
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /opt/pentagi/data
+            - name: tmp
+              mountPath: /tmp
+            - name: docker-ssl
+              mountPath: /opt/pentagi/docker/ssl
+              readOnly: true
+          # First boot runs the PostgreSQL migrations before the HTTP server
+          # starts; the SPA at / is served once that completes.
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 4Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pentagi-data-ceph
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+        - name: docker-ssl
+          secret:
+            secretName: pentagi-dind-tls
+            defaultMode: 0440
+            items:
+              - key: ca.pem
+                path: ca.pem
+              - key: client-cert.pem
+                path: cert.pem
+              - key: client-key.pem
+                path: key.pem

@@ -1,0 +1,25 @@
+# Traefik terminates TLS with the *.glem.men wildcard certificate (loaded into
+# its default TLS store) and forwards to PentAGI on 8080. PentAGI has its own
+# built-in login, so this Ingress targets the app directly (no Authentik proxy
+# outpost). Traefik's HTTP entrypoint redirects plain HTTP to HTTPS.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pentagi
+  labels:
+    app.kubernetes.io/name: pentagi
+    app.kubernetes.io/instance: pentagi
+    app.kubernetes.io/part-of: pentagi
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: pentagi.glem.men
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: pentagi
+                port:
+                  number: 8080

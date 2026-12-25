@@ -1,0 +1,22 @@
+# PentAGI autonomous penetration-testing platform, its dedicated PostgreSQL
+# and its privileged Docker-in-Docker daemon. Waits for the Ceph storage
+# classes and the nvme-rbd volumes.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: pentagi
+  namespace: flux-system
+spec:
+  interval: 1h
+  retryInterval: 2m
+  timeout: 30m
+  path: ./flux/apps/pentagi
+  prune: true
+  wait: true
+  targetNamespace: pentagi
+  dependsOn:
+    - name: infrastructure
+    - name: rook-ceph
+  sourceRef:
+    kind: GitRepository
+    name: flux-system

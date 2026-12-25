@@ -1,0 +1,154 @@
+# PentAGI's internal browser scraper (vxcontrol/scraper:2). It runs the
+# browserless Chrome service, markdown/HTML converter and session manager on
+# TLS port 443 with HTTP Basic Auth. Only PentAGI reaches it through the
+# ClusterIP Service; its self-signed service certificate is generated into
+# the writable /usr/src/app/ssl emptyDir and PentAGI skips certificate
+# verification for this internal endpoint.
+#
+# The image runs as blessuser (999:999). The pod is hardened with a read-only
+# root filesystem, dropped capabilities, non-root user and an ephemeral
+# memory-backed /dev/shm (upstream's compose uses shm_size: 2g for Chrome).
+# /usr/src/app/{ssl,workspace}, /tmp and /dev/shm are writable emptyDirs;
+# fsGroup 999 makes them writable for the process. Everything is ephemeral.
+#
+# The Basic Auth password comes from the hand-created `pentagi-scraper`
+# Secret (keys `username` and `password`). Keep it URL-safe (hex) because
+# PentAGI's SCRAPER_PRIVATE_URL is built from it via Kubernetes env expansion.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pentagi-scraper
+  labels:
+    app.kubernetes.io/name: pentagi-scraper
+    app.kubernetes.io/instance: pentagi
+    app.kubernetes.io/part-of: pentagi
+    app.kubernetes.io/component: scraper
+spec:
+  selector:
+    app.kubernetes.io/name: pentagi-scraper
+    app.kubernetes.io/instance: pentagi
+  ports:
+    - name: https
+      port: 443
+      targetPort: https
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pentagi-scraper
+  labels:
+    app.kubernetes.io/name: pentagi-scraper
+    app.kubernetes.io/instance: pentagi
+    app.kubernetes.io/part-of: pentagi
+    app.kubernetes.io/component: scraper
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  # Chromium sessions are memory-hungry and state is ephemeral; Recreate
+  # avoids two scrapers running at once during a rollout.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pentagi-scraper
+      app.kubernetes.io/instance: pentagi
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pentagi-scraper
+        app.kubernetes.io/instance: pentagi
+        app.kubernetes.io/part-of: pentagi
+        app.kubernetes.io/component: scraper
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: scraper
+          image: docker.io/vxcontrol/scraper:2@sha256:679cc9317b40336c826444d2dbb0782de895dbcdd7421729bb8e6c651603c742
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            # Keep Chrome/cache writes in the writable /tmp emptyDir.
+            - name: HOME
+              value: /tmp
+            - name: USE_SSL
+              value: "true"
+            - name: LISTEN
+              value: 0.0.0.0:443
+            - name: SERVER_NAME
+              value: pentagi-scraper.pentagi.svc.cluster.local
+            - name: MAX_CONCURRENT_SESSIONS
+              value: "10"
+            - name: USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: pentagi-scraper
+                  key: username
+            - name: PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pentagi-scraper
+                  key: password
+          ports:
+            - name: https
+              containerPort: 443
+              protocol: TCP
+          volumeMounts:
+            - name: ssl
+              mountPath: /usr/src/app/ssl
+            - name: workspace
+              mountPath: /usr/src/app/workspace
+            - name: tmp
+              mountPath: /tmp
+            - name: shm
+              mountPath: /dev/shm
+          startupProbe:
+            exec:
+              command: ["/usr/local/bin/healthcheck.sh"]
+            periodSeconds: 5
+            timeoutSeconds: 15
+            failureThreshold: 40
+          readinessProbe:
+            exec:
+              command: ["/usr/local/bin/healthcheck.sh"]
+            periodSeconds: 15
+            timeoutSeconds: 15
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["/usr/local/bin/healthcheck.sh"]
+            periodSeconds: 30
+            timeoutSeconds: 15
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            # Includes the 2 GiB memory-backed /dev/shm volume.
+            limits:
+              memory: 6Gi
+      volumes:
+        - name: ssl
+          emptyDir: {}
+        - name: workspace
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 2Gi

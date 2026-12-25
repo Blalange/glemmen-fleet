@@ -21,6 +21,7 @@ resources:
   - netbox.yaml
   - ntopng.yaml
   - panel.yaml
+  - pentagi.yaml
   - plus.yaml
   - sftpgo.yaml
   - unifi.yaml

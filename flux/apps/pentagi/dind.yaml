@@ -1,0 +1,158 @@
+# Privileged Docker-in-Docker daemon for PentAGI agent workers.
+#
+# PentAGI talks to this daemon over TLS on 2376 and uses it to create one
+# worker container per flow. DOCKER_INSIDE is false, so workers receive no
+# Docker socket, no nested Docker credentials and no access to this daemon;
+# they only get their per-worker Docker volume mounted at /work. This is the
+# simpler single-daemon "direct" mode rather than upstream's two-daemon OPA
+# setup: one privileged pod, at the cost of workers not being able to launch
+# sub-containers and of all workers sharing this daemon.
+#
+# The daemon is privileged by necessity (overlayfs, network namespace setup,
+# iptables, container namespaces). It has no hostNetwork, no hostPath and no
+# Kubernetes service-account token. Only this namespace is Pod Security
+# privileged; the other PentAGI pods remain hardened.
+#
+# TLS is mandatory: the hand-created `pentagi-dind-tls` Secret is mounted at
+# /certs/server as ca.pem, cert.pem and key.pem. The upstream entrypoint sees
+# the pre-created server material, verifies it with openssl and skips client
+# certificate generation; PentAGI mounts the matching client certificate from
+# the same Secret. DOCKER_TLS_CERTDIR must remain non-empty for that path.
+#
+# Images, containers and per-worker volumes live on the 100 GiB nvme-rbd
+# claim at /var/lib/docker. Worker containers publish their two OOB ports
+# (28000+) only in this pod's network namespace; there is no Service or
+# LoadBalancer for them, so external reverse callbacks are not exposed.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pentagi-dind
+  labels:
+    app.kubernetes.io/name: pentagi-dind
+    app.kubernetes.io/instance: pentagi
+    app.kubernetes.io/part-of: pentagi
+    app.kubernetes.io/component: docker
+spec:
+  selector:
+    app.kubernetes.io/name: pentagi-dind
+    app.kubernetes.io/instance: pentagi
+  ports:
+    - name: docker-tls
+      port: 2376
+      targetPort: docker-tls
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pentagi-docker-ceph
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+  labels:
+    app.kubernetes.io/name: pentagi-dind
+    app.kubernetes.io/instance: pentagi
+    app.kubernetes.io/part-of: pentagi
+    app.kubernetes.io/component: docker
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: nvme-rbd
+  resources:
+    requests:
+      storage: 100Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pentagi-dind
+  labels:
+    app.kubernetes.io/name: pentagi-dind
+    app.kubernetes.io/instance: pentagi
+    app.kubernetes.io/part-of: pentagi
+    app.kubernetes.io/component: docker
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  # One daemon and a ReadWriteOnce data volume; never run two at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pentagi-dind
+      app.kubernetes.io/instance: pentagi
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pentagi-dind
+        app.kubernetes.io/instance: pentagi
+        app.kubernetes.io/part-of: pentagi
+        app.kubernetes.io/component: docker
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: dind
+          image: docker.io/library/docker:29.10.2-dind@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c
+          imagePullPolicy: IfNotPresent
+          # dockerd needs privileged mode and an unconfined seccomp profile.
+          # Do not add a restricted read-only rootfs, capability drop or
+          # allowPrivilegeEscalation:false here.
+          securityContext:
+            privileged: true
+            seccompProfile:
+              type: Unconfined
+          env:
+            # Keeps the upstream entrypoint in TLS mode and makes it verify
+            # the mounted /certs/server material instead of generating certs.
+            - name: DOCKER_TLS_CERTDIR
+              value: /certs
+          ports:
+            - name: docker-tls
+              containerPort: 2376
+              protocol: TCP
+          volumeMounts:
+            - name: docker-data
+              mountPath: /var/lib/docker
+            - name: dind-tls
+              mountPath: /certs/server
+              readOnly: true
+          # The daemon also listens on the local unix socket, so the image's
+          # docker CLI can verify readiness without TLS material.
+          startupProbe:
+            exec:
+              command: ["docker", "info", "--format", "{{.ServerVersion}}"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["docker", "info", "--format", "{{.ServerVersion}}"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["docker", "info", "--format", "{{.ServerVersion}}"]
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              memory: 8Gi
+      volumes:
+        - name: docker-data
+          persistentVolumeClaim:
+            claimName: pentagi-docker-ceph
+        - name: dind-tls
+          secret:
+            secretName: pentagi-dind-tls
+            defaultMode: 0400
+            items:
+              - key: ca.pem
+                path: ca.pem
+              - key: server-cert.pem
+                path: cert.pem
+              - key: server-key.pem
+                path: key.pem

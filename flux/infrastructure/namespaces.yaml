@@ -10,6 +10,7 @@
 #   - colibri:         the hf-fuse sidecar needs a privileged FUSE mount
 #   - pxe:             the proxyDHCP/TFTP pod needs hostNetwork + NET_ADMIN
 #   - media:           the optional qbittorrent-vpn variant needs NET_ADMIN and /dev/net/tun
+#   - pentagi:         the PentAGI Docker-in-Docker daemon needs privileged mode
 #   - gpu-operator:    the toolkit/device-plugin/DCGM exporter pods are privileged
 # All other namespaces (and anything added later) stay on the baseline default.
 apiVersion: v1
@@ -191,6 +192,15 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: plus
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pentagi
+  labels:
+    # The privileged PentAGI Docker-in-Docker pod runs in this namespace; the
+    # PentAGI, scraper and PostgreSQL pods remain hardened.
+    pod-security.kubernetes.io/enforce: privileged
 ---
 apiVersion: v1
 kind: Namespace
